@@ -456,6 +456,34 @@ describe("BE-03A purchase, manual approval, enrollment, and email outbox", () =>
     );
   });
 
+  it("re-reads an expired pending purchase when calculating a new quote", async () => {
+    await setupPaymentSettings();
+    const course = await createCourse();
+    const created = await as(student, "post", "/api/v1/orders").send({
+      courseId: course._id.toString(),
+      orderType: "PURCHASE",
+    });
+    expect(created.status).toBe(201);
+    const orderId = created.body.data.order.id as string;
+
+    await Order.updateOne(
+      { _id: orderId },
+      { $set: { expiresAt: new Date(Date.now() - 1) } },
+    );
+
+    const quote = await as(student, "get", "/api/v1/checkout/quote").query({
+      courseId: course._id.toString(),
+      orderType: "PURCHASE",
+    });
+    expect(quote.status).toBe(200);
+    expect(quote.body.data).toMatchObject({
+      courseId: course._id.toString(),
+      totalAmount: "1950000",
+      currency: "VND",
+    });
+    expect((await Order.findById(orderId).lean())?.status).toBe("EXPIRED");
+  });
+
   it("fails closed for unconfigured payments, ineligible renewals, invalid coupons, invalid courses, and duplicate purchases", async () => {
     const course = await createCourse();
     const missingSettings = await as(student, "post", "/api/v1/orders").send({

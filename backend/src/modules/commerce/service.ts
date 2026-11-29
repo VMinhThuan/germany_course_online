@@ -2371,15 +2371,16 @@ export class CommerceService {
           "PURCHASE_ALREADY_ENROLLED",
           "An enrollment already exists for this course. Use the renewal or support flow.",
         );
-      const pendingQuery = Order.findOne({
-        userId: userObjectId,
-        courseId,
-        orderType: "PURCHASE",
-        status: "PENDING",
-      });
-      let pending = await (
-        session ? pendingQuery.session(session) : pendingQuery
-      ).lean();
+      const findPendingPurchase = () => {
+        const query = Order.findOne({
+          userId: userObjectId,
+          courseId,
+          orderType: "PURCHASE",
+          status: "PENDING",
+        });
+        return (session ? query.session(session) : query).lean();
+      };
+      let pending = await findPendingPurchase();
       if (pending && pending.expiresAt && pending.expiresAt <= this.now()) {
         if (session)
           await this.expirePendingOrderInTransaction(
@@ -2388,9 +2389,7 @@ export class CommerceService {
             this.now(),
           );
         else await this.expirePendingOrder(pending._id);
-        pending = await (
-          session ? pendingQuery.session(session) : pendingQuery
-        ).lean();
+        pending = await findPendingPurchase();
       }
       if (pending)
         throw new AppError(
@@ -2455,15 +2454,16 @@ export class CommerceService {
       durationMonths = plan.durationMonths;
       renewalPlanTitle = plan.title;
       renewalPlanPrice = baseAmount;
-      const pendingQuery = Order.findOne({
-        userId: userObjectId,
-        courseId,
-        orderType: "RENEWAL",
-        status: "PENDING",
-      });
-      let pending = await (
-        session ? pendingQuery.session(session) : pendingQuery
-      ).lean();
+      const findPendingRenewal = () => {
+        const query = Order.findOne({
+          userId: userObjectId,
+          courseId,
+          orderType: "RENEWAL",
+          status: "PENDING",
+        });
+        return (session ? query.session(session) : query).lean();
+      };
+      let pending = await findPendingRenewal();
       if (pending && pending.expiresAt && pending.expiresAt <= this.now()) {
         if (session)
           await this.expirePendingOrderInTransaction(
@@ -2472,9 +2472,7 @@ export class CommerceService {
             this.now(),
           );
         else await this.expirePendingOrder(pending._id);
-        pending = await (
-          session ? pendingQuery.session(session) : pendingQuery
-        ).lean();
+        pending = await findPendingRenewal();
       }
       if (pending)
         throw new AppError(
