@@ -612,6 +612,7 @@ export class CommerceService {
         mimeType: asset.mimeType,
         fileSize: asset.fileSize,
         mediaType: "IMAGE",
+        assetFolder: PAYMENT_PROOF_FOLDER,
         resourceType: asset.resourceType as MediaResourceType | null,
         deliveryType: asset.deliveryType as MediaDeliveryType | null,
       }))
