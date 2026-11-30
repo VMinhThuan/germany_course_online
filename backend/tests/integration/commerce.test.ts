@@ -590,8 +590,17 @@ describe("BE-03A purchase, manual approval, enrollment, and email outbox", () =>
     expect(rejected.body.data.order.status).toBe("REJECTED");
     expect(emailService.notificationDeliveries).toHaveLength(2);
     expect(emailService.notificationDeliveries[1]?.to).toContain(student.email);
+    expect(emailService.notificationDeliveries[1]?.subject).toContain(
+      "Cập nhật xác nhận thanh toán",
+    );
     expect(emailService.notificationDeliveries[1]?.html).toContain(
       `/student/orders/${orderId}`,
+    );
+    expect(emailService.notificationDeliveries[1]?.html).toContain(
+      "Thanh toán chưa được xác nhận",
+    );
+    expect(emailService.notificationDeliveries[1]?.html).toContain(
+      "Không tìm thấy giao dịch tương ứng.",
     );
 
     await attachValidPaymentProof(orderId, student.userId);

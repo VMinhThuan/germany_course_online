@@ -1385,6 +1385,7 @@ export class CommerceService {
           "ORDER_CANCELLED_STUDENT",
           `Order cancelled: ${order.orderCode}`,
           {
+            orderId: order._id.toString(),
             orderCode: order.orderCode,
             courseTitle: order.courseTitleSnapshot,
             reason: input.reason,
@@ -1506,6 +1507,8 @@ export class CommerceService {
           {
             orderId: order._id.toString(),
             orderCode: order.orderCode,
+            courseTitle: order.courseTitleSnapshot,
+            amount: amountAsVnd(order.totalAmount),
             reason,
           },
           `${order._id.toString()}:ORDER_REJECTED_STUDENT`,

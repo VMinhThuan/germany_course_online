@@ -225,22 +225,41 @@ export class EmailOutboxWorker {
 
     if (job.templateType === "ORDER_REJECTED_STUDENT") {
       if (!job.recipientEmail) throw new MissingRecipientError();
+      const orderCode = requiredText(data.orderCode);
+      const courseTitle = data.courseTitle
+        ? requiredText(data.courseTitle)
+        : "Khóa học đã chọn";
+      const amount = data.amount
+        ? formatVndAmount(requiredText(data.amount))
+        : undefined;
+      const reason = requiredText(data.reason);
       const orderUrl = data.orderId
         ? `${this.frontendBaseUrl}/student/orders/${encodeURIComponent(requiredText(data.orderId))}`
         : undefined;
       return {
         to: [job.recipientEmail],
-        subject: "Giao dịch khóa học chưa được xác nhận",
+        subject: `[PAniverseDeutsch] Cập nhật xác nhận thanh toán · ${orderCode}`,
         text: [
-          `Đơn ${requiredText(data.orderCode)} chưa được xác nhận thanh toán.`,
-          `Lý do: ${requiredText(data.reason)}`,
-          "Vui lòng liên hệ hỗ trợ hoặc kiểm tra lại thông tin chuyển khoản trước khi gửi lại yêu cầu.",
+          "PAniverseDeutsch",
+          "CẬP NHẬT XÁC NHẬN THANH TOÁN",
+          "",
+          `Yêu cầu xác nhận thanh toán cho ${courseTitle} chưa được chấp nhận.`,
+          `Mã đơn hàng: ${orderCode}`,
+          ...(amount ? [`Số tiền: ${amount}`] : []),
+          `Lý do: ${reason}`,
+          "",
+          "Bạn có thể kiểm tra lại giao dịch, tải lên minh chứng mới và gửi lại yêu cầu từ trang đơn hàng.",
+          ...(orderUrl ? [`Mở đơn hàng: ${orderUrl}`] : []),
+          "",
+          "Nếu cần hỗ trợ, vui lòng liên hệ đội ngũ PAniverseDeutsch và cung cấp mã đơn hàng.",
         ].join("\n"),
-        ...(orderUrl
-          ? {
-              html: `<h2>Giao dịch chưa được xác nhận</h2><p>Đơn <strong>${escapeHtml(requiredText(data.orderCode))}</strong> chưa được xác nhận thanh toán.</p><p><strong>Lý do:</strong> ${escapeHtml(requiredText(data.reason))}</p><p><a href="${escapeHtml(orderUrl)}">Mở đơn hàng và gửi lại yêu cầu</a></p>`,
-            }
-          : {}),
+        html: buildStudentOrderRejectedHtml({
+          orderCode,
+          courseTitle,
+          ...(amount ? { amount } : {}),
+          reason,
+          ...(orderUrl ? { orderUrl } : {}),
+        }),
       };
     }
 
@@ -250,42 +269,106 @@ export class EmailOutboxWorker {
     ) {
       const recipient = job.recipientEmail;
       if (!recipient) throw new MissingRecipientError();
+      const isRenewal = job.templateType === "RENEWAL_APPROVED_STUDENT";
+      const courseTitle = requiredText(data.courseTitle);
+      const orderCode = data.orderCode
+        ? requiredText(data.orderCode)
+        : undefined;
+      const durationMonths = requiredText(data.durationMonths);
+      const activatedAt = data.activatedAt
+        ? formatEmailDate(requiredText(data.activatedAt))
+        : undefined;
+      const expiresAt = formatEmailDate(requiredText(data.expiresAt));
       const relativeUrl = requiredText(data.learningUrl);
       const learningUrl = relativeUrl.startsWith("http")
         ? relativeUrl
         : `${this.frontendBaseUrl}${relativeUrl}`;
+      const title = isRenewal
+        ? "Gia hạn khóa học đã được duyệt"
+        : "Quyền học đã được kích hoạt";
+      const intro = isRenewal
+        ? "Thời hạn học của bạn đã được gia hạn thành công."
+        : "Thanh toán đã được xác nhận và quyền truy cập khóa học đã sẵn sàng.";
       return {
         to: [recipient],
-        subject:
-          job.templateType === "RENEWAL_APPROVED_STUDENT"
-            ? "Your German course renewal is ready"
-            : "Your German course access is ready",
+        subject: `[PAniverseDeutsch] ${title} · ${courseTitle}`,
         text: [
-          job.templateType === "RENEWAL_APPROVED_STUDENT"
-            ? `Your course renewal for ${requiredText(data.courseTitle)} has been approved.`
-            : `Your course access for ${requiredText(data.courseTitle)} has been approved.`,
-          ...(data.orderCode ? [`Order: ${requiredText(data.orderCode)}`] : []),
-          `Access duration: ${requiredText(data.durationMonths)} months`,
-          ...(data.activatedAt
-            ? [`Access starts: ${requiredText(data.activatedAt)}`]
-            : []),
-          `Access expires: ${requiredText(data.expiresAt)}`,
-          ...(this.frontendBaseUrl ? [`Open your course: ${learningUrl}`] : []),
+          "PAniverseDeutsch",
+          title.toUpperCase(),
+          "",
+          intro,
+          `Khóa học: ${courseTitle}`,
+          ...(orderCode ? [`Mã đơn hàng: ${orderCode}`] : []),
+          `Thời hạn: ${durationMonths} tháng`,
+          ...(activatedAt ? [`Bắt đầu: ${activatedAt}`] : []),
+          `Hết hạn: ${expiresAt}`,
+          ...(this.frontendBaseUrl ? [`Mở khóa học: ${learningUrl}`] : []),
         ].join("\n"),
-        html: `<h2>${job.templateType === "RENEWAL_APPROVED_STUDENT" ? "Gia hạn khóa học đã được duyệt" : "Quyền học đã được kích hoạt"}</h2><p>${escapeHtml(requiredText(data.courseTitle))}</p>${data.activatedAt ? `<p>Bắt đầu: ${escapeHtml(requiredText(data.activatedAt))}</p>` : ""}<p>Thời hạn: ${escapeHtml(requiredText(data.durationMonths))} tháng</p><p>Hết hạn: ${escapeHtml(requiredText(data.expiresAt))}</p>${this.frontendBaseUrl ? `<p><a href="${escapeHtml(learningUrl)}">Mở khóa học</a></p>` : ""}`,
+        html: buildStudentNotificationHtml({
+          badge: isRenewal ? "ĐÃ GIA HẠN" : "ĐÃ XÁC NHẬN",
+          badgeTone: "success",
+          title,
+          intro,
+          details: [
+            { label: "Khóa học", value: courseTitle },
+            ...(orderCode ? [{ label: "Mã đơn hàng", value: orderCode }] : []),
+            { label: "Thời hạn", value: `${durationMonths} tháng` },
+            ...(activatedAt ? [{ label: "Bắt đầu", value: activatedAt }] : []),
+            { label: "Hết hạn", value: expiresAt },
+          ],
+          ...(this.frontendBaseUrl
+            ? { action: { label: "Mở khóa học", url: learningUrl } }
+            : {}),
+          note: "Bạn có thể đăng nhập vào tài khoản để bắt đầu học. Nếu cần hỗ trợ, vui lòng cung cấp mã đơn hàng khi liên hệ với chúng tôi.",
+        }),
       };
     }
 
     if (job.templateType === "ORDER_CANCELLED_STUDENT") {
       if (!job.recipientEmail) throw new MissingRecipientError();
+      const orderCode = requiredText(data.orderCode);
+      const courseTitle = requiredText(data.courseTitle);
+      const reason = data.reason ? requiredText(data.reason) : undefined;
+      const reconciliationOutcome = data.reconciliationOutcome
+        ? requiredText(data.reconciliationOutcome)
+        : undefined;
+      const orderUrl =
+        this.frontendBaseUrl && data.orderId
+          ? `${this.frontendBaseUrl}/student/orders/${encodeURIComponent(requiredText(data.orderId))}`
+          : undefined;
       return {
         to: [job.recipientEmail],
-        subject: "Your pending course order was cancelled",
+        subject: `[PAniverseDeutsch] Đơn hàng đã được hủy · ${orderCode}`,
         text: [
-          `Order ${requiredText(data.orderCode)} for ${requiredText(data.courseTitle)} was cancelled.`,
-          ...(data.reason ? [`Reason: ${requiredText(data.reason)}`] : []),
-          "If you reported a bank transfer, contact support with your transfer receipt.",
+          "PAniverseDeutsch",
+          "ĐƠN HÀNG ĐÃ ĐƯỢC HỦY",
+          "",
+          `Đơn ${orderCode} của khóa học ${courseTitle} đã được hủy.`,
+          ...(reason ? [`Lý do: ${reason}`] : []),
+          ...(reconciliationOutcome
+            ? [`Kết quả đối soát: ${reconciliationOutcome}`]
+            : []),
+          "Nếu bạn đã chuyển khoản, vui lòng liên hệ hỗ trợ và cung cấp minh chứng giao dịch.",
+          ...(orderUrl ? [`Xem chi tiết đơn hàng: ${orderUrl}`] : []),
         ].join("\n"),
+        html: buildStudentNotificationHtml({
+          badge: "ĐÃ HỦY",
+          badgeTone: "danger",
+          title: "Đơn hàng đã được hủy",
+          intro: `Đơn hàng cho khóa học ${courseTitle} không còn chờ xử lý.`,
+          details: [
+            { label: "Khóa học", value: courseTitle },
+            { label: "Mã đơn hàng", value: orderCode },
+            ...(reconciliationOutcome
+              ? [{ label: "Kết quả đối soát", value: reconciliationOutcome }]
+              : []),
+          ],
+          ...(reason ? { reason } : {}),
+          ...(orderUrl
+            ? { action: { label: "Xem chi tiết đơn hàng", url: orderUrl } }
+            : {}),
+          note: "Nếu bạn đã chuyển khoản, hãy liên hệ đội ngũ hỗ trợ và cung cấp mã đơn cùng minh chứng giao dịch.",
+        }),
       };
     }
 
@@ -297,31 +380,71 @@ export class EmailOutboxWorker {
     ) {
       if (!job.recipientEmail) throw new MissingRecipientError();
       const courseTitle = requiredText(data.courseTitle);
-      const subjectByType = {
-        ENROLLMENT_GRANTED_STUDENT: "Course access granted",
-        ENROLLMENT_REVOKED_STUDENT: "Course access updated",
-        ENROLLMENT_RESTORED_STUDENT: "Course access restored",
-        ENROLLMENT_EXTENDED_STUDENT: "Course access extended",
+      const configByType = {
+        ENROLLMENT_GRANTED_STUDENT: {
+          badge: "ĐÃ CẤP QUYỀN",
+          badgeTone: "success",
+          title: "Quyền học đã được cấp",
+          intro: `Bạn đã được cấp quyền truy cập khóa học ${courseTitle}.`,
+          subject: "Quyền truy cập khóa học đã được cấp",
+        },
+        ENROLLMENT_REVOKED_STUDENT: {
+          badge: "CẦN LƯU Ý",
+          badgeTone: "danger",
+          title: "Quyền truy cập đã bị thu hồi",
+          intro: `Quyền truy cập khóa học ${courseTitle} đã được cập nhật.`,
+          subject: "Quyền truy cập khóa học đã được cập nhật",
+        },
+        ENROLLMENT_RESTORED_STUDENT: {
+          badge: "ĐÃ KHÔI PHỤC",
+          badgeTone: "success",
+          title: "Quyền học đã được khôi phục",
+          intro: `Quyền truy cập khóa học ${courseTitle} đã hoạt động trở lại.`,
+          subject: "Quyền truy cập khóa học đã được khôi phục",
+        },
+        ENROLLMENT_EXTENDED_STUDENT: {
+          badge: "ĐÃ GIA HẠN",
+          badgeTone: "info",
+          title: "Thời hạn học đã được gia hạn",
+          intro: `Thời hạn truy cập khóa học ${courseTitle} đã được cập nhật.`,
+          subject: "Thời hạn học đã được gia hạn",
+        },
       } as const;
-      const messageByType = {
-        ENROLLMENT_GRANTED_STUDENT: `You have been granted access to ${courseTitle}.`,
-        ENROLLMENT_REVOKED_STUDENT: `Your access to ${courseTitle} has been revoked.`,
-        ENROLLMENT_RESTORED_STUDENT: `Your access to ${courseTitle} has been restored.`,
-        ENROLLMENT_EXTENDED_STUDENT: `Your access to ${courseTitle} has been extended.`,
-      } as const;
+      const config = configByType[job.templateType];
+      const durationMonths = data.durationMonths
+        ? requiredText(data.durationMonths)
+        : undefined;
+      const expiresAt = data.expiresAt
+        ? formatEmailDate(requiredText(data.expiresAt))
+        : undefined;
+      const reason = data.reason ? requiredText(data.reason) : undefined;
       return {
         to: [job.recipientEmail],
-        subject: subjectByType[job.templateType],
+        subject: `[PAniverseDeutsch] ${config.subject} · ${courseTitle}`,
         text: [
-          messageByType[job.templateType],
-          ...(data.durationMonths
-            ? [`Duration: ${requiredText(data.durationMonths)} months`]
-            : []),
-          ...(data.expiresAt
-            ? [`Access expires: ${requiredText(data.expiresAt)}`]
-            : []),
-          ...(data.reason ? [`Reason: ${requiredText(data.reason)}`] : []),
+          "PAniverseDeutsch",
+          config.title.toUpperCase(),
+          "",
+          config.intro,
+          ...(durationMonths ? [`Thời hạn: ${durationMonths} tháng`] : []),
+          ...(expiresAt ? [`Hết hạn: ${expiresAt}`] : []),
+          ...(reason ? [`Lý do: ${reason}`] : []),
         ].join("\n"),
+        html: buildStudentNotificationHtml({
+          badge: config.badge,
+          badgeTone: config.badgeTone,
+          title: config.title,
+          intro: config.intro,
+          details: [
+            { label: "Khóa học", value: courseTitle },
+            ...(durationMonths
+              ? [{ label: "Thời hạn", value: `${durationMonths} tháng` }]
+              : []),
+            ...(expiresAt ? [{ label: "Hết hạn", value: expiresAt }] : []),
+          ],
+          ...(reason ? { reason } : {}),
+          note: "Đây là email tự động từ PAniverseDeutsch. Nếu cần hỗ trợ, vui lòng liên hệ đội ngũ hỗ trợ của chúng tôi.",
+        }),
       };
     }
 
@@ -466,6 +589,200 @@ function buildAdminTransferNotificationHtml(input: {
                     <td style="padding:14px 16px;color:#60747c;font-size:12px;line-height:19px;">Nút trên chỉ mở trang chi tiết giao dịch. Hệ thống không tự động phê duyệt thanh toán.</td>
                   </tr>
                 </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:18px 32px;border-top:1px solid #e5eef0;color:#8a9aa0;font-size:12px;line-height:19px;">Email tự động từ PAniverseDeutsch · Vui lòng không trả lời email này.</td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`.trim();
+}
+
+function buildStudentOrderRejectedHtml(input: {
+  orderCode: string;
+  courseTitle: string;
+  amount?: string;
+  reason: string;
+  orderUrl?: string;
+}): string {
+  const preheader = `Cập nhật xác nhận thanh toán cho đơn ${input.orderCode}.`;
+  const amountBlock = input.amount
+    ? `
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:24px;border:1px solid #f2cbd8;border-radius:14px;background:#fff7fa;">
+                  <tr>
+                    <td style="padding:18px 20px;">
+                      <div style="color:#8b6470;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">Số tiền đơn hàng</div>
+                      <div style="margin-top:5px;color:#006b70;font-size:27px;font-weight:700;line-height:36px;">${escapeHtml(input.amount)}</div>
+                    </td>
+                  </tr>
+                </table>`
+    : "";
+  const actionBlock = input.orderUrl
+    ? `
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:28px;">
+                  <tr>
+                    <td align="center">
+                      <a href="${escapeHtml(input.orderUrl)}" style="display:inline-block;padding:14px 24px;border-radius:10px;background:#006b70;color:#ffffff;font-size:15px;font-weight:700;line-height:22px;text-decoration:none;">Mở đơn hàng và gửi lại</a>
+                    </td>
+                  </tr>
+                </table>`
+    : "";
+
+  return `
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${escapeHtml(preheader)}</title>
+  </head>
+  <body style="margin:0;background:#f4f9fa;color:#203039;font-family:Arial,Helvetica,sans-serif;">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(preheader)}</div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f4f9fa;">
+      <tr>
+        <td align="center" style="padding:28px 12px 40px;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:640px;background:#ffffff;border:1px solid #dce9eb;border-radius:20px;overflow:hidden;">
+            <tr>
+              <td style="padding:28px 32px;background:#006b70;color:#ffffff;">
+                <div style="font-size:20px;font-weight:700;letter-spacing:.2px;">PAniverseDeutsch</div>
+                <div style="margin-top:7px;color:#c9f2f0;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;">Cập nhật đơn hàng</div>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:32px;">
+                <div style="display:inline-block;padding:7px 11px;border-radius:999px;background:#fff1d8;color:#8a5a00;font-size:12px;font-weight:700;">● Cần kiểm tra lại</div>
+                <h1 style="margin:18px 0 10px;color:#203039;font-size:25px;line-height:34px;">Thanh toán chưa được xác nhận</h1>
+                <p style="margin:0;color:#60747c;font-size:15px;line-height:24px;">Yêu cầu xác nhận thanh toán cho khóa học của bạn chưa được chấp nhận. Bạn có thể kiểm tra lại giao dịch và gửi minh chứng mới.</p>
+
+                ${amountBlock}
+
+                <h2 style="margin:28px 0 4px;color:#203039;font-size:17px;line-height:25px;">Thông tin đơn hàng</h2>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                  ${emailDetailRow("Khóa học", input.courseTitle)}
+                  ${emailDetailRow("Mã đơn hàng", input.orderCode)}
+                </table>
+
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:24px;border-left:4px solid #d95d7a;background:#fff7fa;">
+                  <tr>
+                    <td style="padding:16px 18px;">
+                      <div style="color:#8b6470;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">Lý do cần kiểm tra lại</div>
+                      <div style="margin-top:7px;color:#203039;font-size:15px;line-height:24px;">${escapeHtml(input.reason)}</div>
+                    </td>
+                  </tr>
+                </table>
+
+                <h2 style="margin:28px 0 8px;color:#203039;font-size:17px;line-height:25px;">Bạn cần làm gì tiếp theo?</h2>
+                <ol style="margin:0;padding-left:22px;color:#60747c;font-size:14px;line-height:24px;">
+                  <li>Kiểm tra lại số tiền, nội dung và tài khoản nhận.</li>
+                  <li>Tải lên ảnh minh chứng chuyển khoản mới nếu cần.</li>
+                  <li>Gửi lại yêu cầu để đội ngũ hỗ trợ kiểm tra.</li>
+                </ol>
+
+                ${actionBlock}
+
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:22px;background:#f4f9fa;border-radius:12px;">
+                  <tr>
+                    <td style="padding:14px 16px;color:#60747c;font-size:12px;line-height:19px;">Nếu cần hỗ trợ, hãy cung cấp mã đơn <strong style="color:#203039;">${escapeHtml(input.orderCode)}</strong> khi liên hệ PAniverseDeutsch.</td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:18px 32px;border-top:1px solid #e5eef0;color:#8a9aa0;font-size:12px;line-height:19px;">Email tự động từ PAniverseDeutsch · Vui lòng không trả lời email này.</td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`.trim();
+}
+
+function buildStudentNotificationHtml(input: {
+  badge: string;
+  badgeTone: "success" | "info" | "danger";
+  title: string;
+  intro: string;
+  details: Array<{ label: string; value: string }>;
+  reason?: string;
+  action?: { label: string; url: string };
+  note?: string;
+}): string {
+  const toneStyles = {
+    success: { background: "#e8f7f2", color: "#08745f" },
+    info: { background: "#e8f1ff", color: "#245ca8" },
+    danger: { background: "#fff0f2", color: "#b53b50" },
+  } as const;
+  const tone = toneStyles[input.badgeTone];
+  const preheader = `${input.title} · PAniverseDeutsch`;
+  const reasonBlock = input.reason
+    ? `
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:24px;border-left:4px solid #d95d7a;background:#fff7fa;">
+                  <tr>
+                    <td style="padding:16px 18px;">
+                      <div style="color:#8b6470;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">Thông tin bổ sung</div>
+                      <div style="margin-top:7px;color:#203039;font-size:15px;line-height:24px;">${escapeHtml(input.reason)}</div>
+                    </td>
+                  </tr>
+                </table>`
+    : "";
+  const actionBlock = input.action
+    ? `
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:28px;">
+                  <tr>
+                    <td align="center">
+                      <a href="${escapeHtml(input.action.url)}" style="display:inline-block;padding:14px 24px;border-radius:10px;background:#006b70;color:#ffffff;font-size:15px;font-weight:700;line-height:22px;text-decoration:none;">${escapeHtml(input.action.label)}</a>
+                    </td>
+                  </tr>
+                </table>`
+    : "";
+  const noteBlock = input.note
+    ? `
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:22px;background:#f4f9fa;border-radius:12px;">
+                  <tr>
+                    <td style="padding:14px 16px;color:#60747c;font-size:12px;line-height:19px;">${escapeHtml(input.note)}</td>
+                  </tr>
+                </table>`
+    : "";
+
+  return `
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${escapeHtml(preheader)}</title>
+  </head>
+  <body style="margin:0;background:#f4f9fa;color:#203039;font-family:Arial,Helvetica,sans-serif;">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(preheader)}</div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f4f9fa;">
+      <tr>
+        <td align="center" style="padding:28px 12px 40px;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:640px;background:#ffffff;border:1px solid #dce9eb;border-radius:20px;overflow:hidden;">
+            <tr>
+              <td style="padding:28px 32px;background:#006b70;color:#ffffff;">
+                <div style="font-size:20px;font-weight:700;letter-spacing:.2px;">PAniverseDeutsch</div>
+                <div style="margin-top:7px;color:#c9f2f0;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;">Thông báo tài khoản</div>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:32px;">
+                <div style="display:inline-block;padding:7px 11px;border-radius:999px;background:${tone.background};color:${tone.color};font-size:12px;font-weight:700;">● ${escapeHtml(input.badge)}</div>
+                <h1 style="margin:18px 0 10px;color:#203039;font-size:25px;line-height:34px;">${escapeHtml(input.title)}</h1>
+                <p style="margin:0;color:#60747c;font-size:15px;line-height:24px;">${escapeHtml(input.intro)}</p>
+
+                <h2 style="margin:28px 0 4px;color:#203039;font-size:17px;line-height:25px;">Thông tin chi tiết</h2>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                  ${input.details.map((detail) => emailDetailRow(detail.label, detail.value)).join("")}
+                </table>
+
+                ${reasonBlock}
+                ${actionBlock}
+                ${noteBlock}
               </td>
             </tr>
             <tr>
