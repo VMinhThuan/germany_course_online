@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { parseYouTubeVideoId, YouTubeLessonPlayer } from './youtube-lesson-player'
 
 describe('YouTubeLessonPlayer', () => {
@@ -33,6 +33,28 @@ describe('YouTubeLessonPlayer', () => {
     )
     expect(screen.getByTitle('Preview')).toHaveAttribute('loading', 'eager')
     expect(document.activeElement).not.toBe(screen.getByTitle('Preview'))
+  })
+
+  it('refreshes an expiring Cloudinary playback URL once after a playback error', () => {
+    const onPlaybackError = vi.fn()
+    render(
+      <YouTubeLessonPlayer
+        video={{
+          provider: 'CLOUDINARY',
+          assetId: 'asset-1',
+          url: 'https://media.example.test/video?expires_at=1',
+        }}
+        title="Lesson video"
+        onPlaybackError={onPlaybackError}
+      />,
+    )
+
+    const player = screen.getByLabelText('Lesson video')
+    fireEvent.error(player)
+    fireEvent.error(player)
+
+    expect(onPlaybackError).toHaveBeenCalledTimes(1)
+    expect(screen.getByText(/tải lại bài học/i)).toBeInTheDocument()
   })
 })
 

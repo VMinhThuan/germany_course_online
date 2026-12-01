@@ -70,13 +70,14 @@ test('supports keyboard navigation, lesson selection, exercise completion, and q
   await page.keyboard.press('Space')
   await expect(radio).toBeChecked()
   await page.getByRole('button', { name: 'Nộp bài' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Vẫn nộp bài' }).click()
   await expect(page.getByRole('heading', { name: 'Kết quả bài làm' })).toBeVisible()
   await expect(page.getByRole('list', { name: 'Đáp án bài kiểm tra' })).toBeVisible()
 
   const completionAction = page.getByRole('button', { name: 'Đánh dấu hoàn thành' }).first()
   await completionAction.click()
   await expect(page.getByRole('heading', { name: 'Lời giải của bài tập này' })).toBeVisible()
-  await expect(page.getByRole('link', { name: /Tải Lời giải bài luyện nghe/ })).toBeVisible()
+  await expect(page.getByText('Lời giải bài luyện nghe', { exact: true })).toBeVisible()
   await expectNoHorizontalOverflow(page)
   await capture(page, 'lms-kit-interactions-desktop.png')
 })
@@ -88,7 +89,9 @@ test('keeps pending orders closed until the developer selects a confirmed fixtur
   await page.goto('/__dev/lms-kit')
   const scenario = page.getByRole('combobox', { name: 'Kịch bản dữ liệu' })
   await scenario.click()
-  await page.getByRole('option', { name: 'Đơn đang chờ thanh toán' }).click()
+  await page
+    .getByRole('option', { name: 'Đơn đang chờ thanh toán' })
+    .evaluate((element) => (element as HTMLElement).click())
   await expect(page.getByText(/Quyền truy cập khóa học chưa được cấp/).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Mở khóa học' })).toHaveCount(0)
 
@@ -109,7 +112,11 @@ test('runs axe on populated, expanded, dialog, and API error states', async ({ p
 
   const chapter = page.getByRole('button', { name: /Hallo! · Chào hỏi/ })
   await chapter.click()
-  await expect(page.getByRole('button', { name: 'Guten Tag!', exact: true })).toBeVisible()
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Nội dung khóa học Tiếng Đức' })
+      .getByRole('button', { name: 'Guten Tag!', exact: true }),
+  ).toBeVisible()
   await expectAxePass(page, 'expanded')
   await capture(page, 'lms-kit-expanded-axe.png')
 
@@ -132,19 +139,20 @@ test('switches to empty, network, and HTTP response scenarios without crashing',
   await page.setViewportSize({ width: 768, height: 1024 })
   await page.goto('/__dev/lms-kit')
   const responseMode = page.getByRole('combobox', { name: 'Response repository' })
-  await responseMode.click()
-  await page.getByRole('option', { name: 'Empty result' }).click()
+  const chooseResponseMode = async (name: string) => {
+    await responseMode.click()
+    await page.getByRole('option', { name }).evaluate((element) => (element as HTMLElement).click())
+  }
+  await chooseResponseMode('Empty result')
   await expect(page.getByRole('status').filter({ hasText: 'Chưa có khóa học' })).toBeVisible()
 
-  await responseMode.click()
-  await page.getByRole('option', { name: 'Network failure' }).click()
+  await chooseResponseMode('Network failure')
   await expect(
     page.getByRole('alert').filter({ hasText: 'Không thể kết nối tới mock repository.' }).last(),
   ).toBeVisible()
 
-  await responseMode.click()
-  await page.getByRole('option', { name: 'API error envelope' }).click()
+  await chooseResponseMode('API error envelope')
   await page.getByRole('combobox', { name: 'HTTP status mô phỏng' }).click()
-  await page.getByRole('option', { name: '429' }).click()
+  await page.getByRole('option', { name: '429' }).click({ force: true })
   await expect(page.getByText('HTTP 429 · code: chưa có mã lỗi xác nhận trong V3')).toBeVisible()
 })

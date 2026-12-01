@@ -10,6 +10,7 @@ import type {
   ApiMediaPreviewAccess,
 } from '@/lib/api/types'
 import { formatDateTimeInTimezone } from '@/shared/lib/format'
+import { OptimizedImage } from '@/shared/media/OptimizedImage'
 import { BaseDialog, useDialogs } from '@/shared/ui/dialogs'
 import { Button, EmptyState, Pagination } from '@/shared/ui'
 import { AudioPlayer, PDFViewer, VideoPlayer } from '@/domains/media/components'
@@ -18,8 +19,8 @@ import {
   folderRoots,
   mediaAccept as mediaAcceptForType,
   mediaAcceptForTypes,
-  mediaMimeTypeForUpload,
   mediaTypeForFile,
+  uploadAdminMedia,
   uploadFolders,
   validateAdminMediaFile,
   type AdminMediaType,
@@ -167,7 +168,9 @@ export function AdminMediaPage() {
   const [assetFolder, setAssetFolder] = useState('')
   const [visibility, setVisibility] = useState<'PUBLIC' | 'ENROLLED'>('ENROLLED')
   const [progress, setProgress] = useState<number | null>(null)
-  const [uploadStage, setUploadStage] = useState<'preparing' | 'transferring' | null>(null)
+  const [uploadStage, setUploadStage] = useState<
+    'preparing' | 'transferring' | 'processing' | 'verifying' | 'complete' | 'failed' | null
+  >(null)
   const [uploadError, setUploadError] = useState<unknown>()
   const [uploadSuccess, setUploadSuccess] = useState('')
   const uploadController = useRef<AbortController | null>(null)
@@ -231,32 +234,20 @@ export function AdminMediaPage() {
     uploadController.current = controller
     setProgress(0)
     setUploadStage('preparing')
-    let createdAssetId = ''
     try {
-      const intent = await adminRepository.createUploadIntent(
-        {
-          originalName: file.name,
-          mediaType: type,
-          mimeType: mediaMimeTypeForUpload(file),
-          fileSize: file.size,
-          visibility,
-          ...(canSelectFolder && selectedFolder ? { assetFolder: selectedFolder } : {}),
-        },
-        controller.signal,
-      )
-      createdAssetId = intent.assetId
-      setUploadStage('transferring')
-      await adminRepository.uploadFile(intent, file, setProgress, controller.signal)
-      await adminRepository.completeUpload(intent.assetId)
+      const uploadedAssetId = await uploadAdminMedia(file, type, visibility, {
+        ...(canSelectFolder && selectedFolder ? { assetFolder: selectedFolder } : {}),
+        onProgress: setProgress,
+        onStage: setUploadStage,
+        signal: controller.signal,
+      })
       setUploadSuccess('Tệp đã được thêm vào thư viện.')
       setFile(null)
       setFileInputKey((key) => key + 1)
       setUploadOpen(false)
       await assets.refetch()
-      setSelectedAssetId(intent.assetId)
+      setSelectedAssetId(uploadedAssetId)
     } catch (error) {
-      if (controller.signal.aborted && createdAssetId)
-        await adminRepository.deleteMedia(createdAssetId).catch(() => undefined)
       setUploadError(controller.signal.aborted ? undefined : new Error(friendlyUploadError(error)))
       setUploadSuccess('')
     } finally {
@@ -576,7 +567,19 @@ export function AdminMediaPage() {
                     <dt className="text-ink-muted">Đang dùng tại</dt>
                     <dd>{detail.data.references.length} nội dung</dd>
                   </div>
+                  <div>
+                    <dt className="text-ink-muted">Vòng đời dọn dẹp</dt>
+                    <dd>
+                      {detail.data.media.cleanupStatus ?? 'NONE'} ·{' '}
+                      {detail.data.media.cleanupAttempts ?? 0} lần thử
+                    </dd>
+                  </div>
                 </dl>
+                {detail.data.media.cleanupLastError && (
+                  <p role="status" className="text-sm text-danger-foreground">
+                    Lỗi dọn dẹp gần nhất: {detail.data.media.cleanupLastError}
+                  </p>
+                )}
                 <div className="grid gap-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="font-semibold">Nội dung đang dùng tệp này</h4>
@@ -796,6 +799,16 @@ export function AdminMediaPage() {
                 Đang chuẩn bị tệp…
               </p>
             )}
+            {uploadStage === 'verifying' && (
+              <p role="status" className="text-sm text-ink-secondary">
+                Đang xác minh tệp và metadata…
+              </p>
+            )}
+            {uploadStage === 'processing' && (
+              <p role="status" className="text-sm text-ink-secondary">
+                Nhà cung cấp đang xử lý tệp…
+              </p>
+            )}
             {uploadStage === 'transferring' && progress !== null && (
               <div className="text-sm">
                 <p role="status">Đang tải tệp lên {progress}%</p>
@@ -982,9 +995,12 @@ function MediaAssetPreview({ access, title }: { access: ApiMediaPreviewAccess; t
       {access.mediaType === 'AUDIO' ? <AudioPlayer media={media} /> : null}
       {access.mediaType === 'VIDEO' ? <VideoPlayer media={media} /> : null}
       {access.mediaType === 'IMAGE' ? (
-        <img
+        <OptimizedImage
           src={access.url}
           alt={title}
+          width={960}
+          height={640}
+          sizes="(min-width: 768px) 70vw, 100vw"
           className="max-h-96 max-w-full rounded-lg object-contain"
         />
       ) : null}

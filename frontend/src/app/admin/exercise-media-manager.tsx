@@ -22,6 +22,7 @@ import type {
 } from '@/lib/api/types'
 import { BaseDialog, useDialogs } from '@/shared/ui/dialogs'
 import { Button, EmptyState, Pagination } from '@/shared/ui'
+import { OptimizedImage } from '@/shared/media/OptimizedImage'
 import { useNotifications } from '@/shared/ui/notifications'
 import { AudioPlayer, PDFViewer, VideoPlayer } from '@/domains/media/components'
 import type { MediaViewModel } from '@/domains/media'
@@ -32,6 +33,7 @@ import {
   mediaTypeLabel,
   preferredUploadFolder,
   uploadAdminMedia,
+  uploadAdminMediaBatch,
   uploadFolders,
   validateAdminMediaFile,
   type AdminMediaType,
@@ -414,6 +416,59 @@ export async function uploadAndAttachExerciseMedia(
   sortOrderOffset = 0,
 ) {
   try {
+    const canBatchUpload =
+      selections.length > 1 &&
+      selections.every((selection) => selection.source === 'upload') &&
+      new Set(selections.map((selection) => roleMediaType(selection.role))).size === 1 &&
+      new Set(
+        selections.map((selection) =>
+          selection.source === 'upload' ? (selection.assetFolder ?? '') : '',
+        ),
+      ).size === 1
+
+    if (canBatchUpload) {
+      selections.forEach((_, index) => onFileStart(index, selections.length))
+      const first = selections[0]!
+      if (first.source !== 'upload') throw new Error('Không thể chuẩn bị hàng đợi tải tệp.')
+      const totalBytes = selections.reduce(
+        (total, selection) => total + (selection.source === 'upload' ? selection.file.size : 0),
+        0,
+      )
+      const progressByIndex = new Array<number>(selections.length).fill(0)
+      const assetIds = await uploadAdminMediaBatch(
+        selections.map((selection) =>
+          selection.source === 'upload' ? selection.file : new File([], ''),
+        ),
+        roleMediaType(first.role),
+        'ENROLLED',
+        {
+          ...(first.assetFolder ? { assetFolder: first.assetFolder } : {}),
+          ...(first.role === 'QUESTION_AUDIO' ? { preferredFolderEnding: 'lesson-audio' } : {}),
+          concurrency: 3,
+          onFileProgress: (index, progress) => {
+            progressByIndex[index] = progress
+            const uploadedBytes = selections.reduce(
+              (total, selection, selectionIndex) =>
+                total +
+                (selection.source === 'upload'
+                  ? (selection.file.size * (progressByIndex[selectionIndex] ?? 0)) / 100
+                  : 0),
+              0,
+            )
+            onProgress(totalBytes ? Math.round((uploadedBytes / totalBytes) * 100) : progress)
+          },
+        },
+      )
+      for (const [index, selection] of selections.entries()) {
+        await adminRepository.linkExerciseAsset(exerciseId, assetIds[index]!, {
+          assetRole: selection.role,
+          title: selection.title,
+          sortOrder: sortOrderOffset + index,
+        })
+      }
+      return
+    }
+
     for (const [index, selection] of selections.entries()) {
       onFileStart(index, selections.length)
       let assetId = selection.source === 'library' ? selection.assetId : ''
@@ -1107,13 +1162,15 @@ export function AdminExerciseMediaManager({
               <AudioPlayer media={previewView} />
             ) : previewView.mediaType === 'VIDEO' ? (
               <VideoPlayer media={previewView} />
-            ) : (
-              <img
+            ) : previewView.src ? (
+              <OptimizedImage
                 src={previewView.src}
                 alt={preview.title}
+                width={1200}
+                height={800}
                 className="max-h-[70vh] rounded-xl object-contain"
               />
-            )}
+            ) : null}
           </div>
         )}
       </BaseDialog>

@@ -261,6 +261,9 @@ export function LearningLessonPage() {
                     <YouTubeLessonPlayer
                       video={lesson.data.video}
                       title={lesson.data.lesson.title}
+                      {...(lesson.data.video?.provider === 'CLOUDINARY'
+                        ? { onPlaybackError: () => void lesson.refetch() }
+                        : {})}
                     />
                     {lesson.data.media.map((media) =>
                       media.mediaType === 'VIDEO' ? (

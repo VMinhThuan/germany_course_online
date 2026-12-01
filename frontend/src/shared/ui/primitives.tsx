@@ -583,9 +583,12 @@ export function PageHeader({
 }) {
   return (
     <header
-      className={cn('flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between', className)}
+      className={cn(
+        'flex min-w-0 flex-col gap-5 lg:flex-row lg:items-end lg:justify-between',
+        className,
+      )}
     >
-      <div className={cn('max-w-3xl space-y-2', heading && 'w-full')}>
+      <div className={cn('min-w-0 max-w-3xl space-y-2', heading && 'w-full')}>
         {eyebrow && (
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-action-primary">
             {eyebrow}

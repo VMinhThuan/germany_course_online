@@ -12,13 +12,13 @@ import {
   CardContent,
   CardFooter,
   CardHeader,
-  CardTitle,
   Container,
   LinkButton,
   Progress,
 } from '@/shared/ui'
 import { cn } from '@/shared/ui/cn'
 import { formatVnd } from '@/shared/lib/format'
+import { OptimizedImage } from '@/shared/media/OptimizedImage'
 import { DomainState } from '@/domains/shared/presentation'
 import { SemanticHeading, type HeadingLevel } from '@/domains/shared/heading'
 import type {
@@ -47,7 +47,6 @@ export function LandingHero({
   secondaryAction?: { label: string; onClick: () => void }
   headingLevel?: HeadingLevel
 }) {
-  const [imageFailed, setImageFailed] = useState(false)
   return (
     <section className="relative overflow-hidden rounded-[1.75rem] border border-brand-blue bg-brand-blue text-ink-primary shadow-soft">
       <div
@@ -83,12 +82,17 @@ export function LandingHero({
           </div>
         </div>
         <div className="relative min-h-56 overflow-hidden rounded-3xl border border-white/70 bg-white/55 shadow-soft sm:min-h-64">
-          {imageUrl && !imageFailed ? (
-            <img
+          {imageUrl ? (
+            <OptimizedImage
               src={imageUrl}
               alt="Minh họa khóa học A1.1 với lời chào Guten Tag!"
-              onError={() => setImageFailed(true)}
+              width={800}
+              height={450}
+              sizes="(min-width: 768px) 36vw, 100vw"
               className="absolute inset-0 size-full object-cover"
+              fallback={
+                <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_75%_25%,rgb(255_255_255_/_0.9),transparent_42%),linear-gradient(145deg,rgb(209_246_133_/_0.52),transparent_62%)]" />
+              }
             />
           ) : (
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_75%_25%,rgb(255_255_255_/_0.9),transparent_42%),linear-gradient(145deg,rgb(209_246_133_/_0.52),transparent_62%)]">
@@ -171,9 +175,12 @@ export function CourseCard({
         }
       >
         {hasCourseImage && course.thumbnailUrl ? (
-          <img
+          <OptimizedImage
             src={course.thumbnailUrl}
             alt=""
+            width={800}
+            height={450}
+            sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
             onError={() => setImageFailed(true)}
             className="block h-auto w-full"
           />
@@ -186,7 +193,10 @@ export function CourseCard({
       </div>
       <CardHeader className="flex-1">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <CardTitle className="min-w-0 flex-1">
+          <SemanticHeading
+            level={2}
+            className="min-w-0 flex-1 font-display text-lg font-semibold tracking-tight"
+          >
             {href ? (
               <Link
                 className="rounded-sm underline-offset-4 hover:text-action-primary hover:underline focus-visible:outline-2 focus-visible:outline-action-focus"
@@ -197,7 +207,7 @@ export function CourseCard({
             ) : (
               course.title
             )}
-          </CardTitle>
+          </SemanticHeading>
           <div className="ml-auto flex shrink-0 flex-col items-end gap-2">
             {course.priceVnd ? (
               <span className="rounded-xl bg-surface-lime px-3 py-1.5 font-display text-base font-extrabold tabular-nums text-ink-primary">

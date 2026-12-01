@@ -84,6 +84,15 @@ const environmentSchema = z.object({
     .min(60)
     .max(900)
     .default(300),
+  MEDIA_CLEANUP_RETENTION_HOURS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 30)
+    .default(24),
+  MEDIA_CLEANUP_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(25),
+  MEDIA_CLEANUP_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
+  CRON_SECRET: optionalText.pipe(z.string().min(16).max(256).optional()),
   MEDIA_PROVIDER: optionalText.pipe(
     z.enum(["S3_COMPATIBLE", "CLOUDINARY"]).optional(),
   ),
@@ -130,7 +139,14 @@ const environmentSchema = z.object({
       .regex(/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/)
       .optional(),
   ),
-  CLOUDINARY_FOLDER_MODE: z.enum(["fixed", "dynamic"]).default("dynamic"),
+  CLOUDINARY_LESSON_VIDEO_FOLDER: optionalText.pipe(
+    z
+      .string()
+      .max(230)
+      .regex(/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/)
+      .optional(),
+  ),
+  CLOUDINARY_FOLDER_MODE: z.enum(["fixed", "dynamic"]).optional(),
 });
 
 export type MediaProvider = "S3_COMPATIBLE" | "CLOUDINARY";
@@ -180,6 +196,10 @@ export type AppConfig = {
       }
     | undefined;
   mediaProvider: MediaProvider | undefined;
+  mediaCleanupRetentionHours: number;
+  mediaCleanupBatchSize: number;
+  mediaCleanupMaxAttempts: number;
+  cronSecret?: string;
   cloudinaryMedia:
     | {
         cloudName: string;
@@ -190,6 +210,7 @@ export type AppConfig = {
         courseBannerFolder: string;
         lessonAudioFolder: string;
         webContentFolder?: string;
+        lessonVideoFolder?: string;
         folderMode: "fixed" | "dynamic";
         signedUrlTtlSeconds: number;
       }
@@ -381,6 +402,11 @@ export function parseEnvironment(
       "Invalid environment configuration: Cloudinary credentials are required when MEDIA_PROVIDER=CLOUDINARY",
     );
   }
+  if (anyCloudinary && !env.CLOUDINARY_FOLDER_MODE) {
+    throw new Error(
+      "Invalid environment configuration: CLOUDINARY_FOLDER_MODE must be explicitly set to fixed or dynamic",
+    );
+  }
   if (env.MEDIA_PROVIDER === "S3_COMPATIBLE" && !anyMedia) {
     throw new Error(
       "Invalid environment configuration: complete MEDIA_S3_* settings are required when MEDIA_PROVIDER=S3_COMPATIBLE",
@@ -396,12 +422,15 @@ export function parseEnvironment(
     env.CLOUDINARY_LESSON_AUDIO_FOLDER ?? "lesson-audio";
   const cloudinaryWebContentFolder =
     env.CLOUDINARY_WEB_CONTENT_FOLDER ?? "web-content";
+  const cloudinaryLessonVideoFolder =
+    env.CLOUDINARY_LESSON_VIDEO_FOLDER ?? "lesson-videos";
   const cloudinaryFolders = [
     cloudinaryPdfFolder,
     cloudinaryAudioFolder,
     cloudinaryCourseBannerFolder,
     cloudinaryLessonAudioFolder,
     cloudinaryWebContentFolder,
+    cloudinaryLessonVideoFolder,
   ];
   if (
     anyCloudinary &&
@@ -465,6 +494,10 @@ export function parseEnvironment(
         }
       : undefined,
     mediaProvider,
+    mediaCleanupRetentionHours: env.MEDIA_CLEANUP_RETENTION_HOURS,
+    mediaCleanupBatchSize: env.MEDIA_CLEANUP_BATCH_SIZE,
+    mediaCleanupMaxAttempts: env.MEDIA_CLEANUP_MAX_ATTEMPTS,
+    ...(env.CRON_SECRET ? { cronSecret: env.CRON_SECRET } : {}),
     cloudinaryMedia: anyCloudinary
       ? {
           cloudName: env.CLOUDINARY_CLOUD_NAME!,
@@ -475,7 +508,8 @@ export function parseEnvironment(
           courseBannerFolder: cloudinaryCourseBannerFolder,
           lessonAudioFolder: cloudinaryLessonAudioFolder,
           webContentFolder: cloudinaryWebContentFolder,
-          folderMode: env.CLOUDINARY_FOLDER_MODE,
+          lessonVideoFolder: cloudinaryLessonVideoFolder,
+          folderMode: env.CLOUDINARY_FOLDER_MODE!,
           signedUrlTtlSeconds: env.MEDIA_SIGNED_URL_TTL_SECONDS,
         }
       : undefined,

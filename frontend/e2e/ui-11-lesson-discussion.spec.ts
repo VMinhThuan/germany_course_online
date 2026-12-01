@@ -143,7 +143,20 @@ async function installFixtures(page: Page, role: 'STUDENT' | 'ADMIN') {
     const method = route.request().method()
 
     if (path === '/auth/refresh') {
-      await route.fulfill({ json: envelope({ accessToken: 'ui-11-fixture-access' }) })
+      await route.fulfill({
+        json: envelope({
+          accessToken: 'ui-11-fixture-access',
+          user: {
+            id: role === 'ADMIN' ? ids.admin : ids.student,
+            fullName: role === 'ADMIN' ? 'Cô Mai' : 'Minh Anh',
+            email: role === 'ADMIN' ? 'admin@example.test' : 'minh.anh@example.test',
+            phone: null,
+            avatarUrl: null,
+            role,
+            status: 'ACTIVE',
+          },
+        }),
+      })
       return
     }
     if (path === '/auth/me') {
@@ -513,8 +526,8 @@ test('Admin moderation inbox, catalog creation and mobile list/detail workflow',
   await expect(page.getByRole('heading', { name: 'Quản lý bình luận' })).toBeVisible({
     timeout: 15_000,
   })
-  await expect(page.getByText('minh.anh@example.test')).toBeVisible()
-  await expect(page.getByText('Được đăng ẩn danh với học viên')).toBeVisible()
+  await expect(page.getByText('Minh Anh', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('Đăng ẩn danh', { exact: true }).first()).toBeVisible()
   await expectNoSeriousA11yViolations(page, 'Admin inbox')
   await expectNoHorizontalOverflow(page)
   await capture(page, 'admin-inbox-selected-1440x900.png')
@@ -559,16 +572,25 @@ test('Admin moderation inbox, catalog creation and mobile list/detail workflow',
   await createRequest
   await expect(createDialog).toBeHidden()
 
-  const moderationMenu = page.getByRole('button', { name: 'Thao tác kiểm duyệt' })
+  const detailPanel = page.getByRole('region', { name: 'Chi tiết đoạn bình luận' })
+  const moderationMenu = detailPanel
+    .getByRole('button', { name: 'Thao tác với bình luận của Minh Anh' })
+    .first()
   await moderationMenu.click()
   await capture(page, 'admin-moderation-menu-1440x900.png')
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Thao tác kiểm duyệt' }).click()
+  await detailPanel
+    .getByRole('button', { name: 'Thao tác với bình luận của Minh Anh' })
+    .first()
+    .click()
   await page.getByRole('menuitem', { name: 'Chỉnh sửa', exact: true }).click()
   await expect(page.getByRole('textbox', { name: 'Chỉnh sửa bình luận' })).toBeVisible()
   await capture(page, 'admin-inline-edit-1440x900.png')
   await page.getByRole('button', { name: 'Hủy' }).click()
-  await page.getByRole('button', { name: 'Thao tác kiểm duyệt' }).click()
+  await detailPanel
+    .getByRole('button', { name: 'Thao tác với bình luận của Minh Anh' })
+    .first()
+    .click()
   await page.getByRole('menuitem', { name: /Lịch sử chỉnh sửa/ }).click()
   await expect(page.getByRole('dialog', { name: 'Lịch sử chỉnh sửa' })).toBeVisible()
   await capture(page, 'admin-history-1440x900.png')
@@ -618,7 +640,6 @@ test('Student lesson discussion threads and comment actions at desktop and mobil
     }),
   ).toBe(true)
 
-  await page.getByRole('button', { name: 'Xem 2 phản hồi' }).click()
   await expect(page.getByText(studentReplies[0]!.content)).toBeVisible()
   await capture(page, 'student-thread-expanded-1440x900.png')
   await page.getByRole('button', { name: 'Thêm reaction' }).first().click()

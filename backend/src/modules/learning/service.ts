@@ -481,9 +481,18 @@ export class LearningService {
       description: lesson.description,
       content: safeLessonContent(lesson.content),
       video:
-        lesson.video?.provider === "YOUTUBE" && lesson.video.videoId
+        lesson.video &&
+        (!lesson.video.provider || lesson.video.provider === "YOUTUBE") &&
+        lesson.video.videoId
           ? { provider: "YOUTUBE", videoId: lesson.video.videoId }
-          : null,
+          : lesson.video?.provider === "CLOUDINARY" && lesson.video.assetId
+            ? {
+                provider: "CLOUDINARY",
+                assetId: lesson.video.assetId.toString(),
+                format: lesson.video.format ?? null,
+                durationSeconds: lesson.video.durationSeconds ?? null,
+              }
+            : null,
       solutionVideo:
         lesson.solutionVideo?.provider === "YOUTUBE" &&
         lesson.solutionVideo.videoId

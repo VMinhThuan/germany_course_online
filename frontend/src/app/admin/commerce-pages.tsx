@@ -5,6 +5,7 @@ import { ChevronRight, CircleCheck } from 'lucide-react'
 import { adminRepository } from '@/data/api/admin-repository'
 import type { ApiRenewalPlan } from '@/lib/api/types'
 import { formatDateTimeInTimezone, formatVnd } from '@/shared/lib/format'
+import { OptimizedImage } from '@/shared/media/OptimizedImage'
 import { useDialogs } from '@/shared/ui/dialogs'
 import { Button, EmptyState, Pagination, StatusBadge } from '@/shared/ui'
 import {
@@ -257,6 +258,9 @@ export function AdminOrdersPage({ orderId }: { orderId?: string }) {
                   <img
                     src={paymentInstructions.qrUrl}
                     alt="VietQR của đơn hàng"
+                    width={256}
+                    height={256}
+                    loading="lazy"
                     className="max-w-64 rounded-control border border-border-subtle"
                   />
                 )}
@@ -314,9 +318,11 @@ export function AdminOrdersPage({ orderId }: { orderId?: string }) {
                   rel="noreferrer"
                   className="group block max-w-sm"
                 >
-                  <img
+                  <OptimizedImage
                     src={proofAccess.data.url}
                     alt="Minh chứng chuyển khoản của học viên"
+                    width={640}
+                    height={480}
                     className="max-h-80 w-full rounded-xl border border-border-subtle object-contain transition group-hover:border-action-primary"
                   />
                   <span className="mt-2 block text-sm font-semibold text-action-primary">

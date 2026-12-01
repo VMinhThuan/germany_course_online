@@ -17,6 +17,7 @@ const cloudinaryTestConfig = {
   audioFolder: "quiz-audio",
   courseBannerFolder: "course-banner",
   lessonAudioFolder: "lesson-audio",
+  lessonVideoFolder: "lesson-videos",
   folderMode: "dynamic" as const,
   signedUrlTtlSeconds: 180,
 };
@@ -208,6 +209,73 @@ describe("learning media storage adapters", () => {
     );
   });
 
+  it("uses Cloudinary video delivery for protected lesson-video uploads", async () => {
+    const now = new Date("2026-11-04T00:00:00.500Z");
+    const storage = new CloudinaryMediaStorage(cloudinaryTestConfig, () => now);
+    const storageKey = storage.createStorageKey("VIDEO", "video-123");
+
+    const intent = await storage.createUpload({
+      storageKey,
+      mimeType: "video/mp4",
+      fileSize: 1024,
+      expiresInSeconds: 600,
+      mediaType: "VIDEO",
+      resourceType: "video",
+      deliveryType: "authenticated",
+      assetFolder: "lesson-videos",
+    });
+
+    expect(storageKey).toBe("lesson-videos/video-123");
+    expect(intent.url).toBe(
+      "https://api.cloudinary.com/v1_1/cloud-test-123/video/upload",
+    );
+    expect(intent.fields).toMatchObject({
+      public_id: storageKey,
+      asset_folder: "lesson-videos",
+      type: "authenticated",
+      overwrite: "false",
+    });
+
+    const signed = await storage.signRead({
+      storageKey,
+      mimeType: "video/mp4",
+      mediaType: "VIDEO",
+      resourceType: "video",
+      deliveryType: "authenticated",
+      format: "mp4",
+    });
+    expect(new URL(signed.url).hostname).toBe("api.cloudinary.com");
+    expect(new URL(signed.url).searchParams.get("expires_at")).toBe(
+      String(Math.floor(signed.expiresAt.getTime() / 1000)),
+    );
+  });
+
+  it("does not confuse audio/mp4 with video/mp4 during Cloudinary verification", async () => {
+    const storage = new CloudinaryMediaStorage(cloudinaryTestConfig);
+    const resource = vi.spyOn(cloudinary.api, "resource").mockResolvedValue({
+      public_id: "lesson-audio/audio-123",
+      resource_type: "video",
+      type: "authenticated",
+      bytes: 1024,
+      format: "mp4",
+      duration: 4.2,
+    } as never);
+    try {
+      await expect(
+        storage.verifyUpload({
+          storageKey: "lesson-audio/audio-123",
+          mimeType: "audio/mp4",
+          fileSize: 1024,
+          mediaType: "AUDIO",
+          resourceType: "video",
+          deliveryType: "authenticated",
+        }),
+      ).resolves.toMatchObject({ format: "mp4", durationSeconds: 4.2 });
+    } finally {
+      resource.mockRestore();
+    }
+  });
+
   it("lists configured Cloudinary folders and keeps selected destinations inside their root", async () => {
     const storage = new CloudinaryMediaStorage(cloudinaryTestConfig);
     const folders = vi.spyOn(cloudinary.api, "sub_folders").mockResolvedValue({
@@ -324,6 +392,7 @@ describe("learning media storage adapters", () => {
           CLOUDINARY_CLOUD_NAME: cloudName,
           CLOUDINARY_API_KEY: apiKey,
           CLOUDINARY_API_SECRET: `test-secret-${cloudName}`,
+          CLOUDINARY_FOLDER_MODE: "dynamic",
         }),
       );
     const source = createAccountAdapter("source-cloud-test", "source-key");

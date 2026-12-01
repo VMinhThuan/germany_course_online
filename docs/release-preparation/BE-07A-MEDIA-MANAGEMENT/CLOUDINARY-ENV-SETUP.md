@@ -14,13 +14,18 @@ CLOUDINARY_AUDIO_FOLDER=quiz-audio
 CLOUDINARY_COURSE_BANNER_FOLDER=course-banner
 CLOUDINARY_LESSON_AUDIO_FOLDER=lesson-audio
 CLOUDINARY_WEB_CONTENT_FOLDER=web-content
-CLOUDINARY_FOLDER_MODE=dynamic
+CLOUDINARY_LESSON_VIDEO_FOLDER=lesson-videos
+CLOUDINARY_FOLDER_MODE=
 MEDIA_SIGNED_URL_TTL_SECONDS=300
+MEDIA_CLEANUP_RETENTION_HOURS=24
+MEDIA_CLEANUP_BATCH_SIZE=25
+MEDIA_CLEANUP_MAX_ATTEMPTS=5
+CRON_SECRET=
 ```
 
 All three Cloudinary account values are required together. `MEDIA_PROVIDER=CLOUDINARY` requires them. `MEDIA_PROVIDER=S3_COMPATIBLE` continues to require the complete `MEDIA_S3_*` group. Both adapters may be configured so older rows can still be resolved, but only one provider accepts new uploads.
 
-Folders accept slash-separated ASCII letters, digits, `_`, and `-`, and configured media folder paths must not overlap. `CLOUDINARY_WEB_CONTENT_FOLDER` is the general file library destination; it accepts images, PDFs, videos, and other files up to 100 MB. The application defaults to `dynamic`, which is the default for newly created Cloudinary product environments; set `fixed` only when the account's folder mode is fixed. In Dynamic Folders, `asset_folder` is separate from the stable `public_id`. Confirm the account's mode in Cloudinary before the first upload.
+Folders accept slash-separated ASCII letters, digits, `_`, and `-`, and configured media folder paths must not overlap. `CLOUDINARY_WEB_CONTENT_FOLDER` is the general file library destination; `CLOUDINARY_LESSON_VIDEO_FOLDER` is the dedicated protected lesson-video destination. Both accept the application media cap of 100 MB until the actual account upload limit is verified. `CLOUDINARY_FOLDER_MODE` is required; the application intentionally has no default because the account's folder mode must be confirmed in Cloudinary before the first upload. In Dynamic Folders, `asset_folder` is separate from the stable `public_id`.
 
 ## Migration-only target account
 

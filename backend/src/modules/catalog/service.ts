@@ -364,13 +364,14 @@ export class PublicCatalogService {
               .map((value) => value.trim())
               .filter(Boolean)
           : [];
+    const previewVideo = await this.previewLessonVideo(lesson.video);
     return {
       courseSlug: course.slug,
       sectionId: section._id.toString(),
       lessonId: lesson._id.toString(),
       title: lesson.title,
       paragraphs,
-      video: lesson.video ?? null,
+      video: previewVideo,
       media: [],
       exercises: exercises.map((exercise) => ({
         id: exercise._id.toString(),
@@ -385,6 +386,49 @@ export class PublicCatalogService {
         assets: assetsByExercise.get(exercise._id.toString()) ?? [],
       })),
     };
+  }
+
+  private async previewLessonVideo(video: unknown) {
+    if (!video || typeof video !== "object") return null;
+    const value = video as Record<string, unknown>;
+    if (
+      (value.provider === "YOUTUBE" || !value.provider) &&
+      typeof value.videoId === "string"
+    )
+      return { provider: "YOUTUBE" as const, videoId: value.videoId };
+    if (value.provider !== "CLOUDINARY" || !value.assetId) return null;
+    const asset = await MediaAsset.findOne({
+      _id: value.assetId,
+      provider: "CLOUDINARY",
+      mediaType: "VIDEO",
+      deletedAt: null,
+      uploadStatus: "READY",
+    })
+      .select("+provider +storageKey +resourceType +deliveryType")
+      .lean();
+    if (!asset) return null;
+    const adapter = resolveMediaStorage(this.mediaStorage, asset.provider);
+    if (!adapter) return null;
+    try {
+      const signed = await adapter.signRead({
+        storageKey: asset.storageKey,
+        mimeType: asset.mimeType,
+        mediaType: asset.mediaType,
+        resourceType: asset.resourceType ?? null,
+        deliveryType: asset.deliveryType ?? null,
+        format: asset.format ?? null,
+      });
+      return {
+        provider: "CLOUDINARY" as const,
+        assetId: asset._id.toString(),
+        url: signed.url,
+        expiresAt: signed.expiresAt.toISOString(),
+        format: asset.format ?? null,
+        durationSeconds: asset.durationSeconds ?? null,
+      };
+    } catch {
+      return null;
+    }
   }
 
   private async previewExerciseAssetDtos(

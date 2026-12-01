@@ -198,6 +198,7 @@ describe("parseEnvironment", () => {
       CLOUDINARY_CLOUD_NAME: "cloud-test-123",
       CLOUDINARY_API_KEY: "test-api-key",
       CLOUDINARY_API_SECRET: "test-only-cloudinary-secret",
+      CLOUDINARY_FOLDER_MODE: "dynamic",
     };
     expect(parseEnvironment({ ...baseEnv, ...cloudinary })).toMatchObject({
       mediaProvider: "CLOUDINARY",
@@ -216,8 +217,16 @@ describe("parseEnvironment", () => {
         CLOUDINARY_CLOUD_NAME: "cloud-test-123",
         CLOUDINARY_API_KEY: "test-api-key",
         CLOUDINARY_API_SECRET: "test-only-cloudinary-secret",
+        CLOUDINARY_FOLDER_MODE: "dynamic",
       }),
     ).toThrow(/MEDIA_PROVIDER/);
+    expect(() =>
+      parseEnvironment({
+        ...baseEnv,
+        ...cloudinary,
+        CLOUDINARY_FOLDER_MODE: undefined,
+      }),
+    ).toThrow(/CLOUDINARY_FOLDER_MODE/);
     expect(() =>
       parseEnvironment({
         ...baseEnv,

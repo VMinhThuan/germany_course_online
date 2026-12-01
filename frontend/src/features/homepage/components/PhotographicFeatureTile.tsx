@@ -11,12 +11,13 @@ export function PhotographicFeatureTile({
 }) {
   return (
     <article className="homepage-feature-tile relative isolate overflow-hidden rounded-2xl bg-surface-muted">
-      <img
+      <OptimizedImage
         src={image}
         alt={imageAlt}
         width="1500"
         height="1000"
         loading="lazy"
+        sizes="(min-width: 1024px) 33vw, 100vw"
         className="absolute inset-0 size-full object-cover"
       />
       <div
@@ -32,3 +33,4 @@ export function PhotographicFeatureTile({
     </article>
   )
 }
+import { OptimizedImage } from '@/shared/media/OptimizedImage'

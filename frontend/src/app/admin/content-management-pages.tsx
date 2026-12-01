@@ -1,16 +1,20 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type DragEvent, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
   ArrowLeft,
+  CheckCircle2,
   ChevronRight,
+  CloudUpload,
   Eye,
   EyeOff,
   ExternalLink,
+  LoaderCircle,
   Pencil,
   Plus,
   Search,
   Trash2,
+  X,
 } from 'lucide-react'
 import { adminRepository } from '@/data/api/admin-repository'
 import type {
@@ -45,6 +49,12 @@ import {
   type ExerciseMediaSelection,
 } from './exercise-media-manager'
 import { CourseBannerField, uploadCourseBanner } from './course-banner-field'
+import {
+  mediaAccept,
+  uploadAdminMedia,
+  validateAdminMediaFile,
+  type AdminMediaUploadStage,
+} from './media-upload'
 
 function coursePath(courseId: string) {
   return `/admin/courses/${encodeURIComponent(courseId)}`
@@ -1193,6 +1203,296 @@ function LessonYouTubeField({
   )
 }
 
+type LessonCloudinaryVideoDraft = {
+  assetId: string
+  originalFilename: string
+  fileSize: number
+  durationSeconds: number | null
+}
+
+function formatVideoSize(bytes: number) {
+  return bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+function LessonVideoSourceField({
+  source,
+  onSourceChange,
+  youtubeUrl,
+  onYoutubeUrlChange,
+  cloudinaryVideo,
+  onCloudinaryVideoChange,
+  onUploadingChange,
+  title,
+}: {
+  source: 'YOUTUBE' | 'CLOUDINARY'
+  onSourceChange: (source: 'YOUTUBE' | 'CLOUDINARY') => void
+  youtubeUrl: string
+  onYoutubeUrlChange: (value: string) => void
+  cloudinaryVideo: LessonCloudinaryVideoDraft | null
+  onCloudinaryVideoChange: (value: LessonCloudinaryVideoDraft | null) => void
+  onUploadingChange?: (uploading: boolean) => void
+  title: string
+}) {
+  const [uploading, setUploading] = useState(false)
+  const [progress, setProgress] = useState<number | null>(null)
+  const [uploadStage, setUploadStage] = useState<AdminMediaUploadStage | null>(null)
+  const [error, setError] = useState('')
+  const [dragging, setDragging] = useState(false)
+  const [uploadController, setUploadController] = useState<AbortController | null>(null)
+  const preview = useQuery({
+    queryKey: ['admin', 'lesson-video-preview', cloudinaryVideo?.assetId],
+    queryFn: () => adminRepository.createMediaPreviewAccess(cloudinaryVideo!.assetId),
+    enabled: Boolean(cloudinaryVideo?.assetId),
+    retry: false,
+  })
+
+  async function chooseVideo(file: File | null) {
+    if (!file) return
+    const validation = validateAdminMediaFile(file, 'VIDEO')
+    if (validation) {
+      setError(validation)
+      return
+    }
+    setError('')
+    setUploading(true)
+    onUploadingChange?.(true)
+    setProgress(0)
+    const controller = new AbortController()
+    setUploadController(controller)
+    try {
+      const assetId = await uploadAdminMedia(file, 'VIDEO', 'ENROLLED', {
+        preferredFolderEnding: 'lesson-videos',
+        onProgress: setProgress,
+        onStage: setUploadStage,
+        signal: controller.signal,
+      })
+      const detail = await adminRepository.getMediaDetail(assetId).catch(() => null)
+      onCloudinaryVideoChange({
+        assetId,
+        originalFilename: file.name,
+        fileSize: detail?.media.fileSize ?? file.size,
+        durationSeconds: detail?.media.durationSeconds ?? null,
+      })
+      onSourceChange('CLOUDINARY')
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : 'Không tải được video lên.')
+    } finally {
+      setUploading(false)
+      onUploadingChange?.(false)
+      setUploadController(null)
+      setProgress(null)
+      setUploadStage(null)
+    }
+  }
+
+  function selectSource(nextSource: 'YOUTUBE' | 'CLOUDINARY') {
+    if (nextSource === source || uploading) return
+    if (nextSource === 'YOUTUBE' && cloudinaryVideo) {
+      void adminRepository.deleteMedia(cloudinaryVideo.assetId).catch(() => undefined)
+      onCloudinaryVideoChange(null)
+    }
+    onSourceChange(nextSource)
+  }
+
+  function handleDrop(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault()
+    setDragging(false)
+    void chooseVideo(event.dataTransfer.files?.[0] ?? null)
+  }
+
+  function removeVideo() {
+    if (!cloudinaryVideo) return
+    void adminRepository.deleteMedia(cloudinaryVideo.assetId).catch(() => undefined)
+    onCloudinaryVideoChange(null)
+  }
+
+  const options = [
+    {
+      value: 'YOUTUBE' as const,
+      title: 'Liên kết YouTube',
+      description: 'Sử dụng video từ YouTube.',
+      icon: <ExternalLink aria-hidden="true" className="size-5" />,
+    },
+    {
+      value: 'CLOUDINARY' as const,
+      title: 'Tải video lên',
+      description: 'Tải video trực tiếp lên hệ thống.',
+      icon: <CloudUpload aria-hidden="true" className="size-5" />,
+    },
+  ]
+
+  return (
+    <div className="grid gap-4">
+      <div
+        className="grid gap-3 sm:grid-cols-2"
+        role="radiogroup"
+        aria-label="Nguồn video bài giảng"
+      >
+        {options.map((option) => {
+          const selected = source === option.value
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => selectSource(option.value)}
+              disabled={uploading}
+              className={`relative grid min-h-24 gap-2 rounded-2xl border p-4 text-left transition focus-visible:outline-2 focus-visible:outline-action-focus ${selected ? 'border-action-primary bg-surface-blue/40 shadow-sm' : 'border-border-subtle bg-white hover:border-action-primary/60'}`}
+            >
+              <span className="flex items-center gap-2 font-semibold text-ink-primary">
+                {option.icon}
+                {option.title}
+              </span>
+              <span className="text-sm leading-5 text-ink-secondary">{option.description}</span>
+              {selected && (
+                <CheckCircle2
+                  aria-hidden="true"
+                  className="absolute right-3 top-3 size-5 text-action-primary"
+                />
+              )}
+            </button>
+          )
+        })}
+      </div>
+
+      {source === 'YOUTUBE' ? (
+        <LessonYouTubeField
+          label="Liên kết video bài giảng"
+          value={youtubeUrl}
+          onChange={onYoutubeUrlChange}
+          title={title}
+        />
+      ) : (
+        <div className="grid gap-3 rounded-2xl border border-dashed border-border-strong bg-surface-muted p-4">
+          {!cloudinaryVideo ? (
+            <label
+              className={`grid cursor-pointer place-items-center gap-2 rounded-xl border border-dashed px-4 py-8 text-center transition hover:bg-surface-blue/30 ${dragging ? 'border-action-primary bg-surface-blue/30' : 'border-action-primary/50 bg-white'}`}
+              onDragEnter={(event) => {
+                event.preventDefault()
+                setDragging(true)
+              }}
+              onDragOver={(event) => event.preventDefault()}
+              onDragLeave={(event) => {
+                if (event.currentTarget === event.target) setDragging(false)
+              }}
+              onDrop={handleDrop}
+            >
+              <CloudUpload aria-hidden="true" className="size-8 text-action-primary" />
+              <span className="font-semibold text-ink-primary">Kéo thả video vào đây</span>
+              <span className="text-sm text-ink-secondary">
+                Hoặc chọn video từ thiết bị của bạn
+              </span>
+              <span className="mt-1 inline-flex min-h-10 items-center rounded-lg bg-action-primary px-4 font-semibold text-white">
+                Chọn tệp video
+              </span>
+              <span className="text-xs text-ink-secondary">MP4, MOV hoặc WebM · tối đa 100 MB</span>
+              <input
+                className="sr-only"
+                type="file"
+                accept={mediaAccept('VIDEO')}
+                disabled={uploading}
+                onChange={(event) => {
+                  void chooseVideo(event.target.files?.[0] ?? null)
+                  event.currentTarget.value = ''
+                }}
+              />
+            </label>
+          ) : (
+            <div className="grid gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <CheckCircle2
+                    aria-hidden="true"
+                    className="size-5 shrink-0 text-success-foreground"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-ink-primary">
+                      {cloudinaryVideo.originalFilename}
+                    </p>
+                    <p className="text-sm text-ink-secondary">
+                      {formatVideoSize(cloudinaryVideo.fileSize)} · Đã tải video thành công
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="inline-flex min-h-10 items-center gap-1 rounded-lg px-3 font-semibold text-danger-foreground hover:bg-danger-surface"
+                  onClick={removeVideo}
+                  disabled={uploading}
+                >
+                  <X aria-hidden="true" className="size-4" /> Xóa video
+                </button>
+              </div>
+              {preview.data?.url && (
+                <video
+                  className="aspect-video w-full rounded-xl bg-ink-primary"
+                  controls
+                  preload="metadata"
+                  playsInline
+                  src={preview.data.url}
+                  aria-label={title}
+                />
+              )}
+              <label className="inline-flex min-h-10 w-fit cursor-pointer items-center rounded-lg border border-border-strong px-3 font-semibold text-ink-primary hover:bg-white">
+                Thay thế video
+                <input
+                  className="sr-only"
+                  type="file"
+                  accept={mediaAccept('VIDEO')}
+                  disabled={uploading}
+                  onChange={(event) => {
+                    void chooseVideo(event.target.files?.[0] ?? null)
+                    event.currentTarget.value = ''
+                  }}
+                />
+              </label>
+            </div>
+          )}
+          {uploading && uploadStage && (
+            <div className="grid gap-2 text-sm" role="status">
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+                  {uploadStage === 'preparing' && 'Đang chuẩn bị video…'}
+                  {uploadStage === 'transferring' && 'Đang tải video lên…'}
+                  {uploadStage === 'processing' && 'Nhà cung cấp đang xử lý video…'}
+                  {uploadStage === 'verifying' && 'Đang xác minh video…'}
+                  {uploadStage === 'complete' && 'Video đã được xác minh'}
+                  {uploadStage === 'failed' && 'Tải video thất bại'}
+                </span>
+                {progress !== null && uploadStage === 'transferring' && <span>{progress}%</span>}
+              </div>
+              {progress !== null && uploadStage === 'transferring' && (
+                <progress className="block w-full" value={progress} max={100} />
+              )}
+              <button
+                type="button"
+                className="inline-flex min-h-10 w-fit items-center rounded-lg border border-border-strong px-3 font-semibold text-ink-primary hover:bg-white"
+                onClick={() => uploadController?.abort()}
+              >
+                Hủy tải lên
+              </button>
+            </div>
+          )}
+          {preview.isError && (
+            <p className="text-sm text-danger-foreground">
+              Video đã tải nhưng chưa thể tạo bản xem trước.
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-sm text-danger-foreground">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function AdminLessonCreatePage() {
   const courses = useCourseOptions()
   const [courseId, setCourseId] = useState('')
@@ -1216,6 +1516,10 @@ export function AdminLessonCreatePage() {
   const [description, setDescription] = useState('')
   const [paragraphs, setParagraphs] = useState('')
   const [lectureVideoUrl, setLectureVideoUrl] = useState('')
+  const [lectureVideoSource, setLectureVideoSource] = useState<'YOUTUBE' | 'CLOUDINARY'>('YOUTUBE')
+  const [lectureCloudinaryVideo, setLectureCloudinaryVideo] =
+    useState<LessonCloudinaryVideoDraft | null>(null)
+  const [lectureVideoUploading, setLectureVideoUploading] = useState(false)
   const [solutionVideoUrl, setSolutionVideoUrl] = useState('')
   const [lessonType, setLessonType] = useState<'LECTURE' | 'PRACTICE'>('LECTURE')
   const [estimatedMinutes, setEstimatedMinutes] = useState('')
@@ -1242,13 +1546,21 @@ export function AdminLessonCreatePage() {
       setValidation('Chọn khóa học và chương trước khi lưu bài học.')
       return
     }
+    if (lectureVideoUploading) {
+      setValidation('Hãy chờ video bài giảng tải lên hoàn tất trước khi lưu.')
+      return
+    }
     const lectureVideoId = parseYouTubeVideoId(lectureVideoUrl)
     const solutionVideoId = parseYouTubeVideoId(solutionVideoUrl)
     if (
-      (lectureVideoUrl.trim() && !lectureVideoId) ||
+      (lectureVideoSource === 'YOUTUBE' && lectureVideoUrl.trim() && !lectureVideoId) ||
       (solutionVideoUrl.trim() && !solutionVideoId)
     ) {
       setValidation('Hãy kiểm tra lại liên kết YouTube trước khi lưu.')
+      return
+    }
+    if (lectureVideoSource === 'CLOUDINARY' && !lectureCloudinaryVideo?.assetId) {
+      setValidation('Hãy tải video bài giảng lên và chờ xác minh thành công trước khi lưu.')
       return
     }
     if (Boolean(newExercise.trim()) !== Boolean(newExerciseInstructions.trim())) {
@@ -1267,7 +1579,12 @@ export function AdminLessonCreatePage() {
           .map((part) => part.trim())
           .filter(Boolean),
       },
-      video: lectureVideoId ? { provider: 'YOUTUBE', videoId: lectureVideoId } : null,
+      video:
+        lectureVideoSource === 'CLOUDINARY'
+          ? { provider: 'CLOUDINARY', assetId: lectureCloudinaryVideo!.assetId }
+          : lectureVideoId
+            ? { provider: 'YOUTUBE', videoId: lectureVideoId }
+            : null,
       solutionVideo: solutionVideoId ? { provider: 'YOUTUBE', videoId: solutionVideoId } : null,
       lessonType,
       estimatedMinutes: estimatedMinutes ? Number(estimatedMinutes) : null,
@@ -1333,6 +1650,8 @@ export function AdminLessonCreatePage() {
       }
       navigate(lessonPath(courseId, sectionId, lesson.id))
     } catch {
+      if (lectureVideoSource === 'CLOUDINARY' && lectureCloudinaryVideo?.assetId)
+        await adminRepository.deleteMedia(lectureCloudinaryVideo.assetId).catch(() => undefined)
       /* Error is displayed in the form. */
     }
   }
@@ -1420,12 +1739,16 @@ export function AdminLessonCreatePage() {
 
         <AdminCard
           title="Video bài giảng"
-          description="Dán liên kết YouTube. Bạn sẽ thấy bản xem trước ngay khi nhập liên kết."
+          description="Chọn YouTube hoặc tải video trực tiếp lên Cloudinary."
         >
-          <LessonYouTubeField
-            label="Liên kết video bài giảng"
-            value={lectureVideoUrl}
-            onChange={setLectureVideoUrl}
+          <LessonVideoSourceField
+            source={lectureVideoSource}
+            onSourceChange={setLectureVideoSource}
+            youtubeUrl={lectureVideoUrl}
+            onYoutubeUrlChange={setLectureVideoUrl}
+            cloudinaryVideo={lectureCloudinaryVideo}
+            onCloudinaryVideoChange={setLectureCloudinaryVideo}
+            onUploadingChange={setLectureVideoUploading}
             title={`Bài giảng · ${title || 'Bài học mới'}`}
           />
         </AdminCard>
@@ -1552,7 +1875,12 @@ export function AdminLessonCreatePage() {
           <AdminFeedback error={create.error} />
           <Button
             type="submit"
-            loading={create.isPending || createExercise.isPending || exerciseMediaProgress !== null}
+            loading={
+              create.isPending ||
+              createExercise.isPending ||
+              exerciseMediaProgress !== null ||
+              lectureVideoUploading
+            }
             startIcon={<Plus aria-hidden="true" className="size-4" />}
           >
             Tạo bài học
@@ -1600,6 +1928,10 @@ export function AdminLessonDetailPage({
   const [description, setDescription] = useState('')
   const [paragraphs, setParagraphs] = useState('')
   const [lectureVideoUrl, setLectureVideoUrl] = useState('')
+  const [lectureVideoSource, setLectureVideoSource] = useState<'YOUTUBE' | 'CLOUDINARY'>('YOUTUBE')
+  const [lectureCloudinaryVideo, setLectureCloudinaryVideo] =
+    useState<LessonCloudinaryVideoDraft | null>(null)
+  const [lectureVideoUploading, setLectureVideoUploading] = useState(false)
   const [solutionVideoUrl, setSolutionVideoUrl] = useState('')
   const [lessonType, setLessonType] = useState<'LECTURE' | 'PRACTICE'>('LECTURE')
   const [estimatedMinutes, setEstimatedMinutes] = useState('')
@@ -1625,8 +1957,19 @@ export function AdminLessonDetailPage({
     setParagraphs(lesson.content?.paragraphs.join('\n\n') ?? '')
     setLectureVideoUrl(
       lesson.video?.provider === 'YOUTUBE'
-        ? `https://www.youtube.com/watch?v=${lesson.video.videoId}`
+        ? `https://www.youtube.com/watch?v=${lesson.video.videoId ?? ''}`
         : '',
+    )
+    setLectureVideoSource(lesson.video?.provider === 'CLOUDINARY' ? 'CLOUDINARY' : 'YOUTUBE')
+    setLectureCloudinaryVideo(
+      lesson.video?.provider === 'CLOUDINARY' && lesson.video.assetId
+        ? {
+            assetId: lesson.video.assetId,
+            originalFilename: lesson.video.originalFilename ?? 'Video bài giảng',
+            fileSize: lesson.video.bytes ?? 0,
+            durationSeconds: lesson.video.durationSeconds ?? null,
+          }
+        : null,
     )
     setSolutionVideoUrl(
       lesson.solutionVideo?.provider === 'YOUTUBE'
@@ -1666,13 +2009,21 @@ export function AdminLessonDetailPage({
     event.preventDefault()
     setValidation('')
     setSuccess('')
+    if (lectureVideoUploading) {
+      setValidation('Hãy chờ video bài giảng tải lên hoàn tất trước khi lưu.')
+      return
+    }
     const lectureVideoId = parseYouTubeVideoId(lectureVideoUrl)
     const solutionVideoId = parseYouTubeVideoId(solutionVideoUrl)
     if (
-      (lectureVideoUrl.trim() && !lectureVideoId) ||
+      (lectureVideoSource === 'YOUTUBE' && lectureVideoUrl.trim() && !lectureVideoId) ||
       (solutionVideoUrl.trim() && !solutionVideoId)
     ) {
       setValidation('Hãy kiểm tra lại liên kết YouTube trước khi lưu.')
+      return
+    }
+    if (lectureVideoSource === 'CLOUDINARY' && !lectureCloudinaryVideo?.assetId) {
+      setValidation('Hãy tải video bài giảng lên và chờ xác minh thành công trước khi lưu.')
       return
     }
     const content = {
@@ -1688,7 +2039,12 @@ export function AdminLessonDetailPage({
           title: title.trim(),
           description: description.trim() || null,
           content,
-          video: lectureVideoId ? { provider: 'YOUTUBE', videoId: lectureVideoId } : null,
+          video:
+            lectureVideoSource === 'CLOUDINARY'
+              ? { provider: 'CLOUDINARY', assetId: lectureCloudinaryVideo!.assetId }
+              : lectureVideoId
+                ? { provider: 'YOUTUBE', videoId: lectureVideoId }
+                : null,
           solutionVideo: solutionVideoId ? { provider: 'YOUTUBE', videoId: solutionVideoId } : null,
           lessonType,
           estimatedMinutes: estimatedMinutes ? Number(estimatedMinutes) : null,
@@ -1810,12 +2166,16 @@ export function AdminLessonDetailPage({
 
         <AdminCard
           title="Video bài giảng"
-          description="Dán liên kết YouTube. Bạn sẽ thấy bản xem trước ngay khi nhập liên kết."
+          description="Chọn YouTube hoặc tải video trực tiếp lên Cloudinary."
         >
-          <LessonYouTubeField
-            label="Liên kết video bài giảng"
-            value={lectureVideoUrl}
-            onChange={setLectureVideoUrl}
+          <LessonVideoSourceField
+            source={lectureVideoSource}
+            onSourceChange={setLectureVideoSource}
+            youtubeUrl={lectureVideoUrl}
+            onYoutubeUrlChange={setLectureVideoUrl}
+            cloudinaryVideo={lectureCloudinaryVideo}
+            onCloudinaryVideoChange={setLectureCloudinaryVideo}
+            onUploadingChange={setLectureVideoUploading}
             title={`Bài giảng · ${title || lesson.title}`}
           />
         </AdminCard>
@@ -1998,7 +2358,7 @@ export function AdminLessonDetailPage({
           )}
           <AdminFeedback error={update.error} success={success} />
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" loading={update.isPending}>
+            <Button type="submit" loading={update.isPending || lectureVideoUploading}>
               Lưu thay đổi
             </Button>
             <Button

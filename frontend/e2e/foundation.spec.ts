@@ -62,8 +62,8 @@ test('public mobile navigation opens and navigates through the sheet', async ({ 
   await page.getByRole('button', { name: 'Mở điều hướng chính' }).click()
   await expect(page.getByRole('dialog', { name: 'Điều hướng' })).toBeVisible()
   await capture(page, 'public-mobile-navigation-open.png')
-  await page.getByRole('link', { name: 'Bắt đầu xem' }).last().click()
-  await expect(page).toHaveURL(/\/__dev\/layouts\/learning$/)
+  await page.getByRole('link', { name: 'Khóa học', exact: true }).click()
+  await expect(page).toHaveURL(/\/courses$/)
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 

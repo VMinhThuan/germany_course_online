@@ -452,6 +452,99 @@ describe("BE-02 student learning APIs", () => {
     expect(revokedSession.status).toBe(401);
   });
 
+  it("protects an embedded Cloudinary lesson video with enrollment and lesson binding", async () => {
+    const asset = await MediaAsset.create({
+      originalName: "lesson-video.mp4",
+      mediaType: "VIDEO",
+      mimeType: "video/mp4",
+      fileSize: 2048,
+      provider: "CLOUDINARY",
+      storageKey: "lesson-videos/lesson-video-123",
+      resourceType: "video",
+      deliveryType: "authenticated",
+      format: "mp4",
+      durationSeconds: 90,
+      uploadedById: null,
+      visibility: "ENROLLED",
+      uploadStatus: "READY",
+      uploadExpiresAt: null,
+      deletedAt: null,
+      referenceRevision: 0,
+    });
+    await Lesson.updateOne(
+      { _id: lessonId },
+      {
+        $set: {
+          video: {
+            provider: "CLOUDINARY",
+            assetId: asset._id,
+            publicId: asset.storageKey,
+            resourceType: "video",
+            deliveryType: "authenticated",
+            format: "mp4",
+            bytes: asset.fileSize,
+            durationSeconds: asset.durationSeconds,
+            originalFilename: asset.originalName,
+          },
+        },
+      },
+    );
+
+    const unauthenticated = await request(app)
+      .post("/api/v1/learn/media-access")
+      .send({ assetId: asset._id.toString(), lessonId });
+    expect(unauthenticated.status).toBe(401);
+
+    const withoutEnrollment = await request(app)
+      .post("/api/v1/learn/media-access")
+      .set("Authorization", secondStudent.authorization)
+      .send({ assetId: asset._id.toString(), lessonId });
+    expect(withoutEnrollment.status).toBe(404);
+
+    await enroll(secondStudent.userId, courseId);
+    const lesson = await requestAs(
+      secondStudent,
+      "get",
+      `/api/v1/learn/lessons/${lessonId}`,
+    );
+    expect(lesson.status).toBe(200);
+    expect(lesson.body.data.video).toMatchObject({
+      provider: "CLOUDINARY",
+      assetId: asset._id.toString(),
+    });
+    expect(JSON.stringify(lesson.body)).not.toContain(asset.storageKey);
+
+    const playback = await request(app)
+      .post("/api/v1/learn/media-access")
+      .set("Authorization", secondStudent.authorization)
+      .send({ assetId: asset._id.toString(), lessonId });
+    expect(playback.status).toBe(200);
+    expect(playback.body.data.url).toMatch(/^https:\/\/media\.example\.test\//);
+    expect(storage.signedInputs.at(-1)).toMatchObject({
+      storageKey: asset.storageKey,
+      mediaType: "VIDEO",
+      resourceType: "video",
+      deliveryType: "authenticated",
+      format: "mp4",
+    });
+
+    const wrongAsset = await request(app)
+      .post("/api/v1/learn/media-access")
+      .set("Authorization", secondStudent.authorization)
+      .send({ assetId: answerAssetId, lessonId });
+    expect(wrongAsset.status).toBe(404);
+
+    await Enrollment.updateOne(
+      { userId: secondStudent.userId, courseId },
+      { $set: { status: "REVOKED" } },
+    );
+    const afterRevoke = await request(app)
+      .post("/api/v1/learn/media-access")
+      .set("Authorization", secondStudent.authorization)
+      .send({ assetId: asset._id.toString(), lessonId });
+    expect(afterRevoke.status).toBe(404);
+  });
+
   it("denies missing, expired, revoked, unpublished, and cross-course access", async () => {
     const noEnrollment = await request(app)
       .get(`/api/v1/learn/lessons/${lessonId}`)

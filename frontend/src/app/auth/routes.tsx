@@ -7,32 +7,82 @@ import {
   ApiRegisterPage,
   ApiResetPasswordPage,
 } from './api-pages'
-import { StudentCoursesPage, StudentDashboardPage } from '@/app/student/pages'
-import {
-  LearningCoursePage,
-  LearningExercisePage,
-  LearningLessonPage,
-  LearningQuizPage,
-  LearningQuizResultPage,
-  LearningSectionPage,
-  StudentProgressPage,
-} from '@/app/student-lms/learning-pages'
-import {
-  CheckoutPage,
-  CourseRenewalPage,
-  OrderPendingPage,
-  OrderResultPage,
-  StudentOrderDetailPage,
-  StudentOrdersPage,
-} from '@/app/student-lms/commerce-pages'
-import {
-  StudentPasswordPage,
-  StudentProfilePage,
-  StudentSessionsPage,
-} from '@/app/student-lms/account-pages'
 import { useAuthSession } from './auth-session'
 import { sanitizeReturnTo } from './redirects'
 import { AuthChecking } from './shared'
+
+const StudentDashboardPage = lazy(async () => {
+  const pages = await import('@/app/student/pages')
+  return { default: pages.StudentDashboardPage }
+})
+const StudentCoursesPage = lazy(async () => {
+  const pages = await import('@/app/student/pages')
+  return { default: pages.StudentCoursesPage }
+})
+const StudentProgressPage = lazy(async () => {
+  const pages = await import('@/app/student-lms/learning-pages')
+  return { default: pages.StudentProgressPage }
+})
+const LearningCoursePage = lazy(async () => {
+  const pages = await import('@/app/student-lms/learning-pages')
+  return { default: pages.LearningCoursePage }
+})
+const LearningSectionPage = lazy(async () => {
+  const pages = await import('@/app/student-lms/learning-pages')
+  return { default: pages.LearningSectionPage }
+})
+const LearningLessonPage = lazy(async () => {
+  const pages = await import('@/app/student-lms/learning-pages')
+  return { default: pages.LearningLessonPage }
+})
+const LearningExercisePage = lazy(async () => {
+  const pages = await import('@/app/student-lms/learning-pages')
+  return { default: pages.LearningExercisePage }
+})
+const LearningQuizPage = lazy(async () => {
+  const pages = await import('@/app/student-lms/learning-pages')
+  return { default: pages.LearningQuizPage }
+})
+const LearningQuizResultPage = lazy(async () => {
+  const pages = await import('@/app/student-lms/learning-pages')
+  return { default: pages.LearningQuizResultPage }
+})
+const CheckoutPage = lazy(async () => {
+  const pages = await import('@/app/student-lms/commerce-pages')
+  return { default: pages.CheckoutPage }
+})
+const CourseRenewalPage = lazy(async () => {
+  const pages = await import('@/app/student-lms/commerce-pages')
+  return { default: pages.CourseRenewalPage }
+})
+const OrderPendingPage = lazy(async () => {
+  const pages = await import('@/app/student-lms/commerce-pages')
+  return { default: pages.OrderPendingPage }
+})
+const OrderResultPage = lazy(async () => {
+  const pages = await import('@/app/student-lms/commerce-pages')
+  return { default: pages.OrderResultPage }
+})
+const StudentOrderDetailPage = lazy(async () => {
+  const pages = await import('@/app/student-lms/commerce-pages')
+  return { default: pages.StudentOrderDetailPage }
+})
+const StudentOrdersPage = lazy(async () => {
+  const pages = await import('@/app/student-lms/commerce-pages')
+  return { default: pages.StudentOrdersPage }
+})
+const StudentPasswordPage = lazy(async () => {
+  const pages = await import('@/app/student-lms/account-pages')
+  return { default: pages.StudentPasswordPage }
+})
+const StudentProfilePage = lazy(async () => {
+  const pages = await import('@/app/student-lms/account-pages')
+  return { default: pages.StudentProfilePage }
+})
+const StudentSessionsPage = lazy(async () => {
+  const pages = await import('@/app/student-lms/account-pages')
+  return { default: pages.StudentSessionsPage }
+})
 
 const AdminDashboardPage = lazy(async () => {
   const pages = await import('@/app/admin/pages')
@@ -50,6 +100,24 @@ function AdminRouteLoading() {
         Đang tải khu vực quản trị…
       </p>
     </main>
+  )
+}
+
+function StudentRouteLoading() {
+  return (
+    <main className="mx-auto grid min-h-[50vh] max-w-xl place-items-center px-5 py-12">
+      <p role="status" className="text-sm text-ink-secondary">
+        Đang tải không gian học tập…
+      </p>
+    </main>
+  )
+}
+
+function StudentRouteBoundary() {
+  return (
+    <Suspense fallback={<StudentRouteLoading />}>
+      <Outlet />
+    </Suspense>
   )
 }
 
@@ -136,24 +204,32 @@ export const studentRoutes = [
   {
     element: <ProtectedStudentRoute />,
     children: [
-      { path: '/student', element: <StudentDashboardPage /> },
-      { path: '/student/courses', element: <StudentCoursesPage /> },
-      { path: '/student/progress', element: <StudentProgressPage /> },
-      { path: '/student/orders', element: <StudentOrdersPage /> },
-      { path: '/student/orders/:id', element: <StudentOrderDetailPage /> },
-      { path: '/student/courses/:courseId/renew', element: <CourseRenewalPage /> },
-      { path: '/student/profile', element: <StudentProfilePage /> },
-      { path: '/student/security/password', element: <StudentPasswordPage /> },
-      { path: '/student/security/sessions', element: <StudentSessionsPage /> },
-      { path: '/learn/courses/:courseId', element: <LearningCoursePage /> },
-      { path: '/learn/courses/:courseId/sections/:sectionId', element: <LearningSectionPage /> },
-      { path: '/learn/lessons/:lessonId', element: <LearningLessonPage /> },
-      { path: '/learn/exercises/:exerciseId', element: <LearningExercisePage /> },
-      { path: '/learn/quizzes/:attemptId', element: <LearningQuizPage /> },
-      { path: '/learn/quizzes/:attemptId/result', element: <LearningQuizResultPage /> },
-      { path: '/checkout/:orderContext', element: <CheckoutPage /> },
-      { path: '/orders/:id/pending', element: <OrderPendingPage /> },
-      { path: '/orders/:id/result', element: <OrderResultPage /> },
+      {
+        element: <StudentRouteBoundary />,
+        children: [
+          { path: '/student', element: <StudentDashboardPage /> },
+          { path: '/student/courses', element: <StudentCoursesPage /> },
+          { path: '/student/progress', element: <StudentProgressPage /> },
+          { path: '/student/orders', element: <StudentOrdersPage /> },
+          { path: '/student/orders/:id', element: <StudentOrderDetailPage /> },
+          { path: '/student/courses/:courseId/renew', element: <CourseRenewalPage /> },
+          { path: '/student/profile', element: <StudentProfilePage /> },
+          { path: '/student/security/password', element: <StudentPasswordPage /> },
+          { path: '/student/security/sessions', element: <StudentSessionsPage /> },
+          { path: '/learn/courses/:courseId', element: <LearningCoursePage /> },
+          {
+            path: '/learn/courses/:courseId/sections/:sectionId',
+            element: <LearningSectionPage />,
+          },
+          { path: '/learn/lessons/:lessonId', element: <LearningLessonPage /> },
+          { path: '/learn/exercises/:exerciseId', element: <LearningExercisePage /> },
+          { path: '/learn/quizzes/:attemptId', element: <LearningQuizPage /> },
+          { path: '/learn/quizzes/:attemptId/result', element: <LearningQuizResultPage /> },
+          { path: '/checkout/:orderContext', element: <CheckoutPage /> },
+          { path: '/orders/:id/pending', element: <OrderPendingPage /> },
+          { path: '/orders/:id/result', element: <OrderResultPage /> },
+        ],
+      },
     ],
   },
   {

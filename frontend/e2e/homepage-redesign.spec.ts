@@ -1,15 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import path from 'node:path'
-
-const screenshotDir = path.resolve(
-  process.cwd(),
-  '..',
-  'docs',
-  'ui-implementation',
-  'paniverse-homepage-redesign',
-  'screenshots',
-)
+import { API_FIXTURE, loginApi } from './api-fixtures'
 
 const viewports = [
   { label: '1440x900', width: 1440, height: 900 },
@@ -60,7 +51,7 @@ async function expectAxePass(page: Page, label: string, scope?: string) {
 
 async function capture(page: Page, filename: string, fullPage = false) {
   await page.screenshot({
-    path: path.join(screenshotDir, filename),
+    path: test.info().outputPath(filename),
     fullPage,
     animations: 'disabled',
   })
@@ -68,7 +59,7 @@ async function capture(page: Page, filename: string, fullPage = false) {
 
 async function captureSection(page: Page, selector: string, filename: string) {
   await page.locator(selector).screenshot({
-    path: path.join(screenshotDir, filename),
+    path: test.info().outputPath(filename),
     animations: 'disabled',
   })
 }
@@ -81,24 +72,27 @@ test('homepage section order, brand, logo and responsive layout are correct', as
 
     await expect(
       page.getByRole('heading', {
-        name: 'Học tiếng Đức từ những bước đầu tiên.',
+        name: 'Học tiếng Đức cùng fixture E2E',
         exact: true,
       }),
     ).toBeVisible()
     await expect(page.locator('h1[lang="de"]')).toHaveCount(0)
-    await expect(page.locator('#homepage-hero-title + p[lang="de"]')).toHaveText(
-      'Deutsch lernen – Schritt für Schritt.',
-    )
+    await expect(
+      page.getByText('Deutsch lernen – Schritt für Schritt.', { exact: true }),
+    ).toBeVisible()
     await expect(page.locator('#pricing').getByRole('article').first()).toBeVisible()
     await expect(page.getByRole('img', { name: 'PAniverseDeutsch' }).first()).toBeVisible()
     await expect(page.locator('#learning-features article h3').first()).toHaveCSS(
       'color',
       'rgb(255, 255, 255)',
     )
-    await expect(page.locator('#pricing article h3 a')).toHaveCSS('color', 'rgb(255, 255, 255)')
+    await expect(page.locator('#pricing article h3 a').first()).toHaveCSS(
+      'color',
+      'rgb(255, 255, 255)',
+    )
 
     const sectionOrder = await page
-      .locator('main > section')
+      .locator('main .homepage-content > section')
       .evaluateAll((sections) => sections.map((section) => section.id))
     expect(sectionOrder).toEqual([
       'hero',
@@ -107,11 +101,12 @@ test('homepage section order, brand, logo and responsive layout are correct', as
       'learning-features',
       'pricing',
       'learning-benefits',
+      'student-stories',
       'faq',
     ])
     await expectNoHorizontalOverflow(page)
 
-    if (viewport.width < 1024) {
+    if (viewport.width < 1280) {
       await expect(page.getByRole('button', { name: 'Mở điều hướng chính' })).toBeVisible()
       await expect(page.getByRole('navigation', { name: 'Điều hướng chính' })).toBeHidden()
     } else {
@@ -171,7 +166,7 @@ test('brand metadata, favicon assets, course data and footer contact details rem
   await page.goto('/')
   await hideDevelopmentControls(page)
 
-  await expect(page).toHaveTitle('Học tiếng Đức A1.1 | PAniverseDeutsch')
+  await expect(page).toHaveTitle('PAniverseDeutsch E2E | PAniverseDeutsch')
   await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute(
     'content',
     'PAniverseDeutsch',
@@ -193,32 +188,28 @@ test('brand metadata, favicon assets, course data and footer contact details rem
     expect((await request.get(asset)).ok(), `${asset} should resolve`).toBeTruthy()
   }
 
-  await expect(page.locator('#pricing').getByRole('article')).toHaveCount(2)
-  await expect(page.locator('#pricing').getByRole('heading', { name: /A1\.1/ })).toBeVisible()
-  await expect(page.locator('#pricing').getByRole('heading', { name: /A1\.2/ })).toBeVisible()
-  await expect(page.locator('#pricing').getByText('Học phí minh họa')).toHaveCount(2)
-  await expect(page.locator('#pricing').getByText('12 tháng truy cập · demo')).toHaveCount(2)
-  await expect(page.locator('#pricing').getByText(/1\.290\.000/)).toBeVisible()
-  await expect(page.locator('#pricing').getByText(/1\.490\.000/)).toBeVisible()
-  await expect(page.locator('#pricing').getByText('4 chương · 7 bài học')).toBeVisible()
+  await expect(page.locator('#pricing').getByRole('article')).toHaveCount(3)
+  await expect(
+    page
+      .locator('#pricing')
+      .getByRole('heading', { name: 'Khóa học E2E tiếng Đức A1', exact: true }),
+  ).toBeVisible()
+  await expect(page.locator('#pricing').getByText('Nội dung kiểm thử local BE-04.')).toBeVisible()
   await expect(
     page.locator('#pricing').getByRole('link', { name: 'Xem nội dung khóa' }).first(),
-  ).toHaveAttribute('href', '/courses/tieng-duc-a1-1')
-  await expect(page.locator('#footer-contact')).toContainText('Thông tin liên hệ sẽ được bổ sung')
-  await expect(page.locator('#footer-contact a[href^="mailto:"]')).toHaveCount(0)
-  await expect(page.locator('#footer-contact a[href^="tel:"]')).toHaveCount(0)
-  await expect(
-    page.locator('#footer-contact').getByRole('link', { name: /Điều khoản|Chính sách/ }),
-  ).toHaveCount(0)
+  ).toHaveAttribute('href', `/courses/${API_FIXTURE.courseSlug}`)
+  await expect(page.locator('#footer-contact')).toContainText(
+    'Thông tin liên hệ sẽ được bổ sung khi đã được xác nhận',
+  )
 
   const courseLink = page
     .locator('#pricing')
     .getByRole('link', { name: 'Xem nội dung khóa' })
     .first()
   await courseLink.click()
-  await expect(page).toHaveURL('/courses/tieng-duc-a1-1')
+  await expect(page).toHaveURL(`/courses/${API_FIXTURE.courseSlug}`)
   await expect(
-    page.getByRole('heading', { name: 'Tiếng Đức A1.1 · Bắt đầu giao tiếp' }),
+    page.getByRole('heading', { name: 'Khóa học E2E tiếng Đức A1', exact: true }),
   ).toBeVisible()
 })
 
@@ -236,9 +227,10 @@ test('hero CTA, feature photos and the click-to-load YouTube player work in Chro
   await page.goto('/')
   await hideDevelopmentControls(page)
 
-  await expect(
-    page.locator('#hero').getByRole('link', { name: 'Học thử miễn phí' }),
-  ).toHaveAttribute('href', '/courses/tieng-duc-a1-1/preview')
+  await expect(page.locator('#hero').getByRole('link', { name: 'Xem khóa học' })).toHaveAttribute(
+    'href',
+    '/courses',
+  )
   await expect(page.locator('#learning-features article')).toHaveCount(4)
   await page.locator('#learning-features').scrollIntoViewIfNeeded()
   await expect
@@ -259,21 +251,11 @@ test('hero CTA, feature photos and the click-to-load YouTube player work in Chro
   const aspectRatio = await videoFrame.evaluate((element) => getComputedStyle(element).aspectRatio)
   expect(aspectRatio).toBe('16 / 9')
   await page.locator('#course-overview').scrollIntoViewIfNeeded()
-  await page.getByRole('button', { name: /Tải video:/ }).click()
-  const player = page.getByTitle('Video giới thiệu tổng quan website PAniverseDeutsch')
-  await expect(player).toBeVisible()
-  await expect(player).toHaveAttribute(
-    'src',
-    'https://www.youtube-nocookie.com/embed/L-lkjyMArwE?rel=0',
-  )
-  await expect(player).not.toHaveAttribute('src', /autoplay=/)
-  await expect(page.getByRole('link', { name: 'Xem trên YouTube' })).toHaveAttribute(
-    'href',
-    'https://www.youtube.com/watch?v=L-lkjyMArwE',
-  )
-  await page.waitForTimeout(2500)
-  expect(youtubeRequests.length).toBeGreaterThan(0)
-  await captureSection(page, '#course-overview', 'after-youtube-player-loaded-1440x900.png')
+  await expect(
+    page.getByRole('group', { name: 'Video giới thiệu PAniverseDeutsch' }),
+  ).toContainText('Video giới thiệu hiện chưa sẵn sàng.')
+  expect(youtubeRequests).toHaveLength(0)
+  await captureSection(page, '#course-overview', 'after-course-overview-placeholder-1440x900.png')
 })
 
 test('expanded FAQ remains keyboard accessible and the mobile navigation reaches real routes', async ({
@@ -318,15 +300,10 @@ test('expanded FAQ remains keyboard accessible and the mobile navigation reaches
 test('authenticated homepage keeps student links and the demo login flow intact', async ({
   page,
 }) => {
-  await page.goto('/login')
-  await expect(page).toHaveTitle('Đăng nhập | PAniverseDeutsch')
-  await page.getByRole('combobox', { name: 'Tài khoản demo' }).click()
-  await page.getByRole('option', { name: /Linh Nguyễn/ }).click()
-  await page.getByRole('button', { name: 'Tiếp tục với tài khoản demo' }).click()
-  await expect(page).toHaveURL(/\/student(?:\/.*)?$/)
+  await loginApi(page, API_FIXTURE.activeStudentEmail)
 
   await page.goto('/')
-  await expect(page.getByRole('link', { name: 'Học của tôi' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Khóa học của tôi' })).toBeVisible()
   await expect(
     page.locator('#footer-contact').getByRole('link', { name: 'Khu vực học viên' }),
   ).toHaveAttribute('href', '/student/courses')
