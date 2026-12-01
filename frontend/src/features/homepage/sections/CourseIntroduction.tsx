@@ -1,5 +1,6 @@
 import { BriefcaseBusiness, GraduationCap, House } from 'lucide-react'
 import { Container } from '@/shared/ui'
+import { OptimizedImage } from '@/shared/media/OptimizedImage'
 import { BilingualSectionHeading } from '../components/BilingualSectionHeading'
 import { homepageContent } from '../content/homepage-content'
 
@@ -23,13 +24,13 @@ export function CourseIntroduction() {
           className="max-w-2xl lg:pr-6"
         />
         <figure className="homepage-opportunities-visual relative isolate min-w-0 overflow-hidden rounded-[1.75rem] border border-white/70 shadow-raised">
-          <img
+          <OptimizedImage
             src={courseIntro.image}
             alt={courseIntro.imageAlt}
             width="1500"
             height="1000"
             loading="lazy"
-            decoding="async"
+            sizes="(min-width: 1024px) 52vw, 100vw"
             className="aspect-[1.3] size-full object-cover sm:aspect-[1.55] lg:aspect-[1.25]"
           />
           <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink-primary/90 via-ink-primary/35 to-transparent px-5 pb-5 pt-16 text-white sm:px-7 sm:pb-7">

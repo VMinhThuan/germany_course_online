@@ -260,8 +260,16 @@ export interface ApiLessonWorkspace {
 }
 
 export interface ApiLessonVideo {
-  provider: 'YOUTUBE'
-  videoId: string
+  provider: 'YOUTUBE' | 'CLOUDINARY'
+  videoId?: string
+  assetId?: string
+  format?: string | null
+  bytes?: number | null
+  durationSeconds?: number | null
+  originalFilename?: string | null
+  url?: string
+  expiresAt?: string
+  error?: string
 }
 
 export interface ApiMediaAccess {
@@ -703,6 +711,11 @@ export interface ApiAdminMediaAsset {
   format?: string | null
   uploadStatus?: 'PENDING' | 'READY' | 'DELETING' | 'DELETED'
   uploadExpiresAt?: string | null
+  cleanupStatus?: 'NONE' | 'PENDING' | 'PROCESSING' | 'FAILED' | 'COMPLETED'
+  cleanupEligibleAt?: string | null
+  cleanupAttempts?: number
+  cleanupNextRetryAt?: string | null
+  cleanupLastError?: string | null
   usageCount?: number
 }
 
@@ -867,5 +880,5 @@ export interface ApiMediaPreviewAccess {
 export interface ApiMediaCapabilities {
   activeProvider: 'S3_COMPATIBLE' | 'CLOUDINARY' | null
   supportedMediaTypes: Array<'IMAGE' | 'VIDEO' | 'AUDIO' | 'PDF' | 'FILE'>
-  uploadFoldersByMediaType?: Partial<Record<'IMAGE' | 'AUDIO' | 'PDF' | 'FILE', string[]>>
+  uploadFoldersByMediaType?: Partial<Record<'IMAGE' | 'VIDEO' | 'AUDIO' | 'PDF' | 'FILE', string[]>>
 }

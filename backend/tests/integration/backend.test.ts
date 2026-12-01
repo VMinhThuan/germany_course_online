@@ -1,4 +1,12 @@
-import { beforeAll, afterAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  beforeAll,
+  afterAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import request from "supertest";
 import mongoose from "mongoose";
 import argon2 from "argon2";
@@ -37,6 +45,7 @@ import {
   stopTestDatabase,
 } from "../support/test-database.js";
 import type { AppConfig } from "../../src/config/env.js";
+import type { MediaLifecycleService } from "../../src/modules/learning/media-lifecycle-service.js";
 
 const origin = "http://localhost:5173";
 const student = {
@@ -236,14 +245,38 @@ describe("Express foundation, auth, and public APIs", () => {
       );
     });
 
-    it("does not expose scheduler endpoints after the cron-free migration", async () => {
+    it("protects the MongoDB-backed media cleanup cron endpoint", async () => {
       const app = createApp(config);
-      const [outbox, expiration] = await Promise.all([
+      const [cleanup, expiration] = await Promise.all([
         request(app).get("/api/internal/email-outbox/process"),
         request(app).get("/api/internal/orders/expire"),
       ]);
-      expect(outbox.status).toBe(404);
+      expect(cleanup.status).toBe(404);
       expect(expiration.status).toBe(404);
+
+      const lifecycle = {
+        runCleanup: vi.fn().mockResolvedValue({
+          scanned: 1,
+          deleted: 1,
+          skippedReferenced: 0,
+          failed: 0,
+          retryScheduled: 0,
+        }),
+      } as unknown as MediaLifecycleService;
+      const cronApp = createApp(
+        { ...config, cronSecret: "test-cron-secret-1234" },
+        { mediaLifecycleService: lifecycle },
+      );
+      const unauthorized = await request(cronApp).get(
+        "/api/internal/media/cleanup",
+      );
+      expect(unauthorized.status).toBe(404);
+      const authorized = await request(cronApp)
+        .get("/api/internal/media/cleanup")
+        .set("Authorization", "Bearer test-cron-secret-1234");
+      expect(authorized.status).toBe(200);
+      expect(authorized.body.data.deleted).toBe(1);
+      expect(lifecycle.runCleanup).toHaveBeenCalledTimes(1);
     });
 
     it("gracefully closes the HTTP listener and disconnects the database", async () => {

@@ -38,6 +38,7 @@ vi.mock('@/data/api/admin-repository', () => ({
     updateExercise: vi.fn(),
     deleteExercise: vi.fn(),
     getMediaCapabilities: vi.fn(),
+    getMediaDetail: vi.fn(),
     listMedia: vi.fn(),
     createUploadIntent: vi.fn(),
     uploadFile: vi.fn(),
@@ -205,6 +206,10 @@ describe('course content management', () => {
       },
     })
     vi.mocked(adminRepository.listMedia).mockResolvedValue(page([pdf]))
+    vi.mocked(adminRepository.getMediaDetail).mockResolvedValue({
+      media: pdf,
+      references: [],
+    })
     vi.mocked(adminRepository.createUploadIntent).mockResolvedValue({
       assetId: 'upload-1',
       provider: 'CLOUDINARY',

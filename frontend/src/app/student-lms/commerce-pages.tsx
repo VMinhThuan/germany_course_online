@@ -33,6 +33,7 @@ import type { CouponValidationViewModel } from '@/domains/commerce/models'
 import { AccessStatePanel, EnrollmentStatusCard } from '@/domains'
 import { DomainState } from '@/domains/shared/presentation'
 import { ApiError } from '@/lib/api/client'
+import { OptimizedImage } from '@/shared/media/OptimizedImage'
 import { useDialogs } from '@/shared/ui/dialogs'
 import {
   Badge,
@@ -513,6 +514,8 @@ function PaymentInstructions({
               key={`${instructions.qrUrl}-${qrRetry}`}
               src={instructions.qrUrl}
               alt="Mã QR VietQR cho đơn hàng"
+              width={384}
+              height={384}
               className="max-h-72 w-full max-w-sm rounded-control border border-border-subtle object-contain"
               loading="lazy"
               onError={() => setQrFailed(true)}
@@ -660,9 +663,11 @@ function PaymentProofUpload({
       </div>
       {previewUrl ? (
         <div className="grid gap-3 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center">
-          <img
+          <OptimizedImage
             src={previewUrl}
             alt="Xem trước minh chứng chuyển khoản"
+            width={112}
+            height={112}
             className="h-28 w-28 rounded-xl border border-border-subtle object-cover"
           />
           <div className="grid gap-1 text-sm">

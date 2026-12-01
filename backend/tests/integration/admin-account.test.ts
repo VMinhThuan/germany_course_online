@@ -87,6 +87,7 @@ let config: AppConfig;
 let app: ReturnType<typeof createApp>;
 let storage: FakeMediaStorage;
 let admin: Actor;
+let secondAdmin: Actor;
 let student: Actor;
 let secondStudent: Actor;
 
@@ -228,6 +229,7 @@ describe("BE-03B Admin CMS, media, account security, enrollment and audit APIs",
       mediaStorage: storage,
     });
     admin = await createActor("admin@example.test", "ADMIN");
+    secondAdmin = await createActor("admin-two@example.test", "ADMIN");
     student = await createActor("student@example.test");
     secondStudent = await createActor("learner-two@example.test");
   });
@@ -831,6 +833,12 @@ describe("BE-03B Admin CMS, media, account security, enrollment and audit APIs",
       /storageKey|accessKey|secret/i,
     );
     const assetId = intent.body.data.assetId as string;
+    const foreignCompletion = await as(
+      secondAdmin,
+      "post",
+      `/api/v1/admin/media-assets/${assetId}/complete-upload`,
+    ).send({});
+    expect(foreignCompletion.status).toBe(404);
     const pending = await as(admin, "get", "/api/v1/admin/media-assets").query({
       page: 1,
       pageSize: 20,

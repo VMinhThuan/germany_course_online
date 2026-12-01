@@ -31,6 +31,12 @@ export class MediaAccessService {
         assetId: new Types.ObjectId(input.assetId),
       }).lean();
       role = association?.assetRole;
+      if (
+        !role &&
+        lesson.video?.provider === "CLOUDINARY" &&
+        lesson.video.assetId?.toString() === input.assetId
+      )
+        role = "LECTURE_VIDEO";
     } else if (input.exerciseId) {
       const { exercise } = await this.learning.assertExerciseAccess(
         userId,

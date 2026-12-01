@@ -25,6 +25,14 @@ import {
 import { withTransaction } from "../../db/connection.js";
 import type { MediaProvider } from "../../config/env.js";
 import { AppError, conflict, notFound } from "../../shared/errors.js";
+import { mediaAssetIsReferenced } from "../learning/media-references.js";
+import {
+  cleanupEligibleAt,
+  cleanupErrorMessage,
+  cleanupPendingFields,
+  cleanupRetryAt,
+  markMediaAssetReferenced,
+} from "../learning/media-lifecycle-service.js";
 import { normalizePreviewChapterCount } from "../../shared/course-preview.js";
 import { addUtcCalendarMonths } from "../commerce/dto.js";
 import { normalizeCouponCode } from "../commerce/pricing.js";
@@ -124,10 +132,20 @@ const readyAssetFilter = {
 } as const;
 
 export class AdminService {
+  private readonly cleanupRetentionHours: number;
+  private readonly cleanupMaxAttempts: number;
+
   constructor(
     private readonly storage: MediaStorageAdapter,
     private readonly now: () => Date = () => new Date(),
-  ) {}
+    options: {
+      cleanupRetentionHours?: number;
+      cleanupMaxAttempts?: number;
+    } = {},
+  ) {
+    this.cleanupRetentionHours = options.cleanupRetentionHours ?? 24;
+    this.cleanupMaxAttempts = options.cleanupMaxAttempts ?? 5;
+  }
 
   async listCourses(
     query: CourseQuery,
@@ -596,6 +614,11 @@ export class AdminService {
         }).session(session))
       )
         throw notFound("Course not found.");
+      const video = await this.prepareLessonVideo(
+        input.video ?? null,
+        null,
+        session,
+      );
       const [lesson] = await Lesson.create(
         [
           {
@@ -603,7 +626,7 @@ export class AdminService {
             sectionId: parentId,
             description: input.description ?? "",
             content: input.content ?? null,
-            video: input.video ?? null,
+            video,
             solutionVideo: input.solutionVideo ?? null,
             estimatedMinutes: input.estimatedMinutes ?? null,
             deletedAt: null,
@@ -646,7 +669,15 @@ export class AdminService {
         }).session(session))
       )
         throw notFound("Lesson parent not found.");
-      lesson.set(patch);
+      const nextPatch: Record<string, unknown> = { ...patch };
+      if (Object.prototype.hasOwnProperty.call(patch, "video")) {
+        nextPatch.video = await this.prepareLessonVideo(
+          patch.video ?? null,
+          lesson.get("video"),
+          session,
+        );
+      }
+      lesson.set(nextPatch);
       await lesson.save({ session, validateModifiedOnly: true });
       if (lesson.get("status") === "PUBLISHED")
         await this.assertLessonTreePublishable(oid, session);
@@ -668,6 +699,7 @@ export class AdminService {
       const lesson = await Lesson.findById(oid).session(session);
       if (!lesson) throw notFound("Lesson not found.");
       if (!lesson.get("deletedAt")) {
+        await this.releaseLessonVideo(lesson.get("video"), session);
         lesson.set("deletedAt", this.now());
         await lesson.save({ session });
         await audit(
@@ -681,6 +713,90 @@ export class AdminService {
       }
       return { id: oid.toString(), deleted: true };
     });
+  }
+
+  private async prepareLessonVideo(
+    input: unknown,
+    previous: unknown,
+    session: mongoose.ClientSession,
+  ) {
+    const previousAssetId = lessonVideoAssetId(previous);
+    if (!input) {
+      await this.releaseLessonVideo(previous, session);
+      return null;
+    }
+    if (isYouTubeLessonVideoInput(input)) {
+      await this.releaseLessonVideo(previous, session);
+      return { provider: "YOUTUBE", videoId: input.videoId };
+    }
+    if (!isCloudinaryLessonVideoInput(input))
+      throw new AppError(
+        422,
+        "INVALID_LESSON_VIDEO",
+        "Nguồn video bài giảng không hợp lệ.",
+      );
+
+    const assetId = objectId(input.assetId);
+    const asset = await MediaAsset.findOne({
+      _id: assetId,
+      provider: "CLOUDINARY",
+      mediaType: "VIDEO",
+      ...readyAssetFilter,
+    })
+      .select(
+        "+provider +storageKey +resourceType +deliveryType +providerAssetId",
+      )
+      .session(session)
+      .lean();
+    if (
+      !asset ||
+      asset.resourceType !== "video" ||
+      asset.deliveryType !== "authenticated"
+    )
+      throw new AppError(
+        422,
+        "INVALID_LESSON_VIDEO",
+        "Video bài giảng chưa sẵn sàng hoặc không phải video Cloudinary được bảo vệ.",
+      );
+    if (previousAssetId?.equals(assetId) && previous) return previous;
+    const locked = await MediaAsset.updateOne(
+      { _id: assetId, ...readyAssetFilter },
+      { $inc: { referenceRevision: 1 } },
+      { session },
+    );
+    if (locked.modifiedCount !== 1)
+      throw conflict("Video không còn sẵn sàng để liên kết.");
+    await markMediaAssetReferenced(assetId, session);
+    await this.releaseLessonVideo(previous, session);
+    return {
+      provider: "CLOUDINARY",
+      assetId,
+      publicId: asset.storageKey,
+      resourceType: "video",
+      deliveryType: "authenticated",
+      format: asset.format ?? null,
+      bytes: asset.fileSize,
+      durationSeconds: asset.durationSeconds ?? null,
+      originalFilename: asset.originalName,
+    };
+  }
+
+  private async releaseLessonVideo(
+    video: unknown,
+    session: mongoose.ClientSession,
+  ) {
+    const assetId = lessonVideoAssetId(video);
+    if (!assetId) return;
+    await MediaAsset.updateOne(
+      { _id: assetId },
+      {
+        $inc: { referenceRevision: 1 },
+        $set: cleanupPendingFields(
+          cleanupEligibleAt(this.now(), this.cleanupRetentionHours),
+        ),
+      },
+      { session },
+    );
   }
 
   async listExercises(lessonId: string, query: ExerciseQuery) {
@@ -2013,7 +2129,7 @@ export class AdminService {
     const provider = this.storage.provider ?? null;
     const supportedMediaTypes =
       provider === "CLOUDINARY"
-        ? (["IMAGE", "PDF", "AUDIO", "FILE"] as const)
+        ? (["IMAGE", "VIDEO", "PDF", "AUDIO", "FILE"] as const)
         : provider === "S3_COMPATIBLE"
           ? (["IMAGE", "VIDEO", "PDF", "AUDIO"] as const)
           : ([] as const);
@@ -2021,6 +2137,7 @@ export class AdminService {
       provider === "CLOUDINARY"
         ? {
             IMAGE: await this.storage.listUploadFolders?.("IMAGE"),
+            VIDEO: await this.storage.listUploadFolders?.("VIDEO"),
             PDF: await this.storage.listUploadFolders?.("PDF"),
             AUDIO: await this.storage.listUploadFolders?.("AUDIO"),
             FILE: await this.storage.listUploadFolders?.("FILE"),
@@ -2033,6 +2150,7 @@ export class AdminService {
         ? {
             uploadFoldersByMediaType: {
               IMAGE: uploadFoldersByMediaType.IMAGE ?? [],
+              VIDEO: uploadFoldersByMediaType.VIDEO ?? [],
               PDF: uploadFoldersByMediaType.PDF ?? [],
               AUDIO: uploadFoldersByMediaType.AUDIO ?? [],
               FILE: uploadFoldersByMediaType.FILE ?? [],
@@ -2247,6 +2365,10 @@ export class AdminService {
             visibility: input.visibility,
             uploadStatus: "PENDING",
             uploadExpiresAt: signed.expiresAt,
+            ...cleanupPendingFields(
+              cleanupEligibleAt(this.now(), this.cleanupRetentionHours),
+            ),
+            cleanupAttempts: 0,
             deletedAt: null,
             referenceRevision: 0,
           },
@@ -2297,6 +2419,8 @@ export class AdminService {
       return adminMediaDto(asset as unknown as Doc, 0);
     if (asset.uploadStatus !== "PENDING")
       throw conflict("Media upload is currently unavailable.");
+    if (!asset.uploadedById || asset.uploadedById.toString() !== actor.userId)
+      throw notFound("Media upload not found.");
     if (
       !(asset.uploadExpiresAt instanceof Date) ||
       asset.uploadExpiresAt.getTime() <= this.now().getTime()
@@ -2358,6 +2482,10 @@ export class AdminService {
       current.set({
         uploadStatus: "READY",
         uploadExpiresAt: null,
+        ...cleanupPendingFields(
+          cleanupEligibleAt(this.now(), this.cleanupRetentionHours),
+        ),
+        cleanupAttempts: 0,
         ...(metadata.providerAssetId !== undefined
           ? { providerAssetId: metadata.providerAssetId }
           : {}),
@@ -2405,27 +2533,18 @@ export class AdminService {
       if (!current) throw notFound("Media asset not found.");
       if (current.get("uploadStatus") === "DELETED" || current.get("deletedAt"))
         return;
-      const references = await Promise.all([
-        Course.exists({
-          $or: [
-            { thumbnailAssetId: oid },
-            { bannerAssetId: oid },
-            { introVideoAssetId: oid },
-          ],
-        }).session(session),
-        User.exists({ avatarAssetId: oid }).session(session),
-        SiteSettings.exists({
-          $or: [{ logoAssetId: oid }, { heroAssetId: oid }],
-        }).session(session),
-        LessonAsset.exists({ assetId: oid }).session(session),
-        ExerciseAsset.exists({ assetId: oid }).session(session),
-      ]);
-      if (references.some(Boolean))
+      if (await mediaAssetIsReferenced(oid, session))
         throw conflict(
           "Media asset is still referenced and cannot be deleted.",
         );
       current.set({
         uploadStatus: "DELETING",
+        cleanupStatus: "PROCESSING",
+        cleanupEligibleAt: null,
+        cleanupNextRetryAt: null,
+        cleanupLastError: null,
+        cleanupLeaseExpiresAt: new Date(this.now().getTime() + 15 * 60_000),
+        cleanupLeaseToken: randomUUID(),
         referenceRevision: Number(current.get("referenceRevision") ?? 0) + 1,
       });
       await current.save({ session, validateModifiedOnly: true });
@@ -2441,6 +2560,7 @@ export class AdminService {
       if (adapter.deleteAsset) await adapter.deleteAsset(deletion);
       else await adapter.deleteObject!(asset.storageKey);
     } catch (error) {
+      await this.recordMediaDeleteFailure(oid, error);
       throw error instanceof AppError
         ? error
         : mediaUnavailable("Media object could not be deleted.");
@@ -2448,7 +2568,16 @@ export class AdminService {
     await withTransaction(async (session) => {
       const current = await MediaAsset.findById(oid).session(session);
       if (!current) throw notFound("Media asset not found.");
-      current.set({ uploadStatus: "DELETED", deletedAt: this.now() });
+      current.set({
+        uploadStatus: "DELETED",
+        deletedAt: this.now(),
+        cleanupStatus: "COMPLETED",
+        cleanupEligibleAt: null,
+        cleanupNextRetryAt: null,
+        cleanupLastError: null,
+        cleanupLeaseExpiresAt: null,
+        cleanupLeaseToken: null,
+      });
       await current.save({ session, validateModifiedOnly: true });
       await audit(
         actor,
@@ -2460,6 +2589,34 @@ export class AdminService {
       );
     });
     return { id: oid.toString(), deleted: true };
+  }
+
+  private async recordMediaDeleteFailure(
+    assetId: Types.ObjectId,
+    error: unknown,
+  ) {
+    const current = await MediaAsset.findById(assetId)
+      .select("+cleanupLeaseToken")
+      .lean();
+    if (!current) return;
+    const attempts = Number(current.cleanupAttempts ?? 0) + 1;
+    await MediaAsset.updateOne(
+      { _id: assetId, uploadStatus: "DELETING" },
+      {
+        $set: {
+          cleanupStatus: "FAILED",
+          cleanupEligibleAt: current.cleanupEligibleAt ?? this.now(),
+          cleanupNextRetryAt:
+            attempts < this.cleanupMaxAttempts
+              ? cleanupRetryAt(this.now(), attempts)
+              : null,
+          cleanupLastError: cleanupErrorMessage(error),
+          cleanupLeaseExpiresAt: null,
+          cleanupLeaseToken: null,
+        },
+        $inc: { cleanupAttempts: 1 },
+      },
+    );
   }
 
   async linkLessonAsset(
@@ -2548,6 +2705,7 @@ export class AdminService {
       );
       if (locked.modifiedCount !== 1)
         throw conflict("Referenced media asset is no longer available.");
+      await markMediaAssetReferenced(oid, session);
     }
   }
 
@@ -2821,6 +2979,7 @@ export class AdminService {
       );
       if (lock.modifiedCount !== 1)
         throw conflict("Media asset is no longer available.");
+      await markMediaAssetReferenced(mediaId, session);
       const update = {
         $set: { title: input.title ?? null, sortOrder: input.sortOrder },
       };
@@ -2948,7 +3107,12 @@ export class AdminService {
         );
       await MediaAsset.updateOne(
         { _id: assetId },
-        { $inc: { referenceRevision: 1 } },
+        {
+          $inc: { referenceRevision: 1 },
+          $set: cleanupPendingFields(
+            cleanupEligibleAt(this.now(), this.cleanupRetentionHours),
+          ),
+        },
         { session },
       );
       const entityId = rows[0]!._id;
@@ -3490,6 +3654,7 @@ function cloudinaryResourceType(
 ): MediaResourceType | null {
   if (provider !== "CLOUDINARY") return null;
   if (mediaType === "IMAGE" || mediaType === "PDF") return "image";
+  if (mediaType === "VIDEO") return "video";
   if (mediaType === "AUDIO") return "video";
   if (mediaType === "FILE") {
     if (mimeType?.startsWith("image/") || mimeType === "application/pdf")
@@ -3536,6 +3701,7 @@ async function countMediaReferences(
       ["logoAssetId", "heroAssetId"],
     ),
     collect((pipeline) => LessonAsset.aggregate(pipeline).exec(), ["assetId"]),
+    collect((pipeline) => Lesson.aggregate(pipeline).exec(), ["video.assetId"]),
     collect(
       (pipeline) => ExerciseAsset.aggregate(pipeline).exec(),
       ["assetId"],
@@ -3546,4 +3712,35 @@ async function countMediaReferences(
     if (assetId) counts.set(assetId, (counts.get(assetId) ?? 0) + row.count);
   }
   return counts;
+}
+
+function isCloudinaryLessonVideoInput(
+  value: unknown,
+): value is { provider: "CLOUDINARY"; assetId: string } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (value as { provider?: unknown }).provider === "CLOUDINARY" &&
+    typeof (value as { assetId?: unknown }).assetId === "string"
+  );
+}
+
+function isYouTubeLessonVideoInput(
+  value: unknown,
+): value is { provider: "YOUTUBE"; videoId: string } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (value as { provider?: unknown }).provider === "YOUTUBE" &&
+    typeof (value as { videoId?: unknown }).videoId === "string"
+  );
+}
+
+function lessonVideoAssetId(value: unknown): Types.ObjectId | null {
+  if (!value || typeof value !== "object") return null;
+  const assetId = (value as { assetId?: unknown }).assetId;
+  if (assetId instanceof Types.ObjectId) return assetId;
+  if (typeof assetId !== "string" || !/^[a-fA-F0-9]{24}$/.test(assetId))
+    return null;
+  return new Types.ObjectId(assetId);
 }

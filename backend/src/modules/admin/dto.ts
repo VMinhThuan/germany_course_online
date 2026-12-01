@@ -58,9 +58,28 @@ export function lessonDto(value: Doc) {
   const lessonVideoDto = (input: unknown) => {
     if (!input || typeof input !== "object") return null;
     const video = input as Doc;
-    return video.provider === "YOUTUBE" && typeof video.videoId === "string"
-      ? { provider: "YOUTUBE", videoId: video.videoId }
-      : null;
+    if (
+      (video.provider === "YOUTUBE" || !video.provider) &&
+      typeof video.videoId === "string"
+    )
+      return { provider: "YOUTUBE", videoId: video.videoId };
+    if (video.provider === "CLOUDINARY" && id(video.assetId)) {
+      return {
+        provider: "CLOUDINARY",
+        assetId: id(video.assetId),
+        format: typeof video.format === "string" ? video.format : null,
+        bytes: typeof video.bytes === "number" ? video.bytes : null,
+        durationSeconds:
+          typeof video.durationSeconds === "number"
+            ? video.durationSeconds
+            : null,
+        originalFilename:
+          typeof video.originalFilename === "string"
+            ? video.originalFilename
+            : null,
+      };
+    }
+    return null;
   };
   return {
     id: id(value._id),
@@ -125,6 +144,14 @@ export function adminMediaDto(value: Doc, usageCount = 0) {
     format: value.format ?? null,
     uploadStatus: String(value.uploadStatus),
     uploadExpiresAt: iso(value.uploadExpiresAt),
+    cleanupStatus: String(value.cleanupStatus ?? "NONE"),
+    cleanupEligibleAt: iso(value.cleanupEligibleAt),
+    cleanupAttempts: Number(value.cleanupAttempts ?? 0),
+    cleanupNextRetryAt: iso(value.cleanupNextRetryAt),
+    cleanupLastError:
+      typeof value.cleanupLastError === "string"
+        ? value.cleanupLastError
+        : null,
     usageCount,
   };
 }

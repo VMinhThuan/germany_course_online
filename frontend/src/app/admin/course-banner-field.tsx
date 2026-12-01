@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ImagePlus, Image as ImageIcon, RotateCcw, X } from 'lucide-react'
 import { adminRepository } from '@/data/api/admin-repository'
 import { Button } from '@/shared/ui'
+import { OptimizedImage } from '@/shared/media/OptimizedImage'
 import { AdminLoading } from './shared'
 import { mediaAccept, uploadAdminMedia, validateAdminMediaFile } from './media-upload'
 
@@ -54,9 +55,12 @@ export function CourseBannerField({
       </div>
 
       {imageUrl ? (
-        <img
+        <OptimizedImage
           src={imageUrl}
           alt={file ? `Xem trước ảnh ${file.name}` : 'Ảnh bìa khóa học hiện tại'}
+          width={1280}
+          height={720}
+          loading="lazy"
           className="max-h-64 w-full rounded-xl border border-border-subtle bg-white object-cover"
           onError={() => file && setLocalPreviewError(true)}
         />

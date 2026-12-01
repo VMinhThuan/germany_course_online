@@ -4,6 +4,7 @@ import type { CourseSummaryModel } from '@/domains/catalog/models'
 import { DomainState } from '@/domains/shared/presentation'
 import { formatVnd } from '@/shared/lib/format'
 import { Button, Container, LinkButton } from '@/shared/ui'
+import { OptimizedImage } from '@/shared/media/OptimizedImage'
 import { BilingualSectionHeading } from '../components/BilingualSectionHeading'
 import { homepageContent } from '../content/homepage-content'
 
@@ -68,22 +69,25 @@ export function CoursePricingSection({
                       aria-label={`Xem khóa học ${course.title}`}
                       className="block focus-visible:outline-2 focus-visible:outline-action-focus"
                     >
-                      <img
-                        src={course.thumbnailUrl}
+                      <OptimizedImage
+                        src={course.thumbnailUrl!}
                         alt=""
+                        width={800}
+                        height={450}
                         loading="lazy"
-                        decoding="async"
+                        sizes="(min-width: 768px) 50vw, 100vw"
                         className="block h-auto w-full"
                       />
                     </Link>
                   ) : (
                     <div className="homepage-course-banner relative isolate overflow-hidden bg-surface-blue">
-                      <img
+                      <OptimizedImage
                         src="/assets/homepage/paniverse-hero.webp"
                         alt=""
                         width="1600"
                         height="896"
                         loading="lazy"
+                        sizes="(min-width: 768px) 50vw, 100vw"
                         className="absolute inset-0 size-full object-cover"
                       />
                       <div aria-hidden="true" className="absolute inset-0 bg-ink-primary/15" />

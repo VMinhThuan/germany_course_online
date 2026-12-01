@@ -38,6 +38,7 @@ import {
   Sheet,
 } from '@/shared/ui'
 import { formatVnd } from '@/shared/lib/format'
+import { OptimizedImage } from '@/shared/media/OptimizedImage'
 import { setBrandPageTitle } from '@/config/brand'
 import '@/features/homepage/homepage.css'
 
@@ -263,9 +264,12 @@ export function ApiCourseDetailPage() {
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <header className="overflow-hidden rounded-3xl bg-surface-blue">
             {course.thumbnailUrl && (
-              <img
+              <OptimizedImage
                 src={course.thumbnailUrl}
                 alt=""
+                width={1280}
+                height={560}
+                sizes="(min-width: 1024px) 70vw, 100vw"
                 className="block aspect-[16/7] w-full object-cover object-center"
               />
             )}

@@ -43,6 +43,9 @@ const config: AppConfig = {
   smtp: undefined,
   mediaStorage: undefined,
   mediaProvider: undefined,
+  mediaCleanupRetentionHours: 24,
+  mediaCleanupBatchSize: 25,
+  mediaCleanupMaxAttempts: 5,
   cloudinaryMedia: undefined,
   lessonCommentsEnabled: false,
 };

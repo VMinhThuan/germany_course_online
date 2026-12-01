@@ -9,12 +9,29 @@ const models = mongoose.models;
 
 const lessonVideoSchema = new Schema(
   {
-    provider: { type: String, enum: ["YOUTUBE"], required: true },
+    provider: { type: String, enum: ["YOUTUBE", "CLOUDINARY"], required: true },
     videoId: {
       type: String,
-      required: true,
+      required: function (this: { provider?: string }) {
+        return this.provider === "YOUTUBE";
+      },
       match: /^[A-Za-z0-9_-]{11}$/,
     },
+    assetId: {
+      type: Schema.Types.ObjectId,
+      required: function (this: { provider?: string }) {
+        return this.provider === "CLOUDINARY";
+      },
+    },
+    publicId: { type: String, maxlength: 255 },
+    resourceType: { type: String, enum: ["video"] },
+    deliveryType: { type: String, enum: ["authenticated"] },
+    format: { type: String, maxlength: 32 },
+    bytes: { type: Number, min: 0 },
+    durationSeconds: { type: Number, min: 0 },
+    width: { type: Number, min: 0 },
+    height: { type: Number, min: 0 },
+    originalFilename: { type: String, maxlength: 255 },
   },
   { _id: false, strict: "throw" },
 );

@@ -39,6 +39,7 @@ import { createLessonCommentRouter } from "./modules/lesson-comments/routes.js";
 import { CommerceService } from "./modules/commerce/service.js";
 import { createCommerceRouter } from "./modules/commerce/routes.js";
 import { EmailOutboxWorker } from "./modules/commerce/email-outbox-worker.js";
+import { MediaLifecycleService } from "./modules/learning/media-lifecycle-service.js";
 
 // Vercel's Node builder can type this ESM default export as a CJS namespace.
 const helmetFactory = helmet as unknown as () => RequestHandler;
@@ -47,6 +48,7 @@ export type AppDependencies = {
   logger?: Logger;
   emailService?: EmailService;
   mediaStorage?: MediaStorageAdapter;
+  mediaLifecycleService?: MediaLifecycleService;
   readiness?: () => boolean;
   ensureDatabase?: () => Promise<void>;
   lessonCommentsNow?: () => Date;
@@ -104,6 +106,14 @@ export function createApp(
       ? { adminNotificationEmail: config.adminNotificationEmail }
       : {}),
   });
+  const mediaLifecycleService =
+    dependencies.mediaLifecycleService ??
+    new MediaLifecycleService(mediaStorage, {
+      retentionHours: config.mediaCleanupRetentionHours,
+      batchSize: config.mediaCleanupBatchSize,
+      maxAttempts: config.mediaCleanupMaxAttempts,
+      logger,
+    });
   const commerceService = new CommerceService(
     () => new Date(),
     config.vietQr,
@@ -113,7 +123,10 @@ export function createApp(
     async (messageId) => emailOutboxWorker.retryMessage(messageId),
     mediaStorage,
   );
-  const adminService = new AdminService(mediaStorage);
+  const adminService = new AdminService(mediaStorage, undefined, {
+    cleanupRetentionHours: config.mediaCleanupRetentionHours,
+    cleanupMaxAttempts: config.mediaCleanupMaxAttempts,
+  });
   const databaseMiddleware = createDatabaseMiddleware(
     dependencies.ensureDatabase,
   );
@@ -172,6 +185,19 @@ export function createApp(
         requestId: res.locals.requestId,
       });
     success(res, { status: "ready" });
+  });
+
+  app.get("/api/internal/media/cleanup", (req, res, next) => {
+    const authorization = req.header("authorization");
+    if (!config.cronSecret || authorization !== `Bearer ${config.cronSecret}`)
+      return next(new AppError(404, "NOT_FOUND", "Route not found."));
+    databaseMiddleware(req, res, (error) => {
+      if (error) return next(error);
+      void mediaLifecycleService
+        .runCleanup()
+        .then((result) => success(res, result))
+        .catch(next);
+    });
   });
 
   try {
@@ -237,5 +263,6 @@ export function createApp(
   app.locals.commerceService = commerceService;
   app.locals.adminService = adminService;
   app.locals.emailOutboxWorker = emailOutboxWorker;
+  app.locals.mediaLifecycleService = mediaLifecycleService;
   return app;
 }

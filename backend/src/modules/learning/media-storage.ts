@@ -606,6 +606,9 @@ export class CloudinaryMediaStorage implements MediaStorageAdapter {
     if (
       foldersForMedia(this.config, "AUDIO").some((folder) =>
         storageKey.startsWith(`${folder}/`),
+      ) ||
+      foldersForMedia(this.config, "VIDEO").some((folder) =>
+        storageKey.startsWith(`${folder}/`),
       )
     )
       return "video";
@@ -734,6 +737,7 @@ function resourceTypeForMedia(
   mimeType?: string,
 ): MediaResourceType | undefined {
   if (mediaType === "PDF" || mediaType === "IMAGE") return "image";
+  if (mediaType === "VIDEO") return "video";
   if (mediaType === "AUDIO") return "video";
   if (mediaType === "FILE") {
     if (mimeType?.startsWith("image/") || mimeType === "application/pdf")
@@ -750,6 +754,8 @@ function foldersForMedia(
   mediaType?: string,
 ): string[] {
   if (mediaType === "IMAGE") return [config.courseBannerFolder];
+  if (mediaType === "VIDEO")
+    return [config.lessonVideoFolder ?? "lesson-videos"];
   if (mediaType === "PDF") return [config.pdfFolder];
   if (mediaType === "AUDIO")
     return [...new Set([config.audioFolder, config.lessonAudioFolder])];
@@ -772,6 +778,9 @@ function formatForMime(mimeType: string): string | undefined {
   if (mimeType === "image/png") return "png";
   if (mimeType === "image/webp") return "webp";
   if (mimeType === "application/pdf") return "pdf";
+  if (mimeType === "video/mp4") return "mp4";
+  if (mimeType === "video/quicktime") return "mov";
+  if (mimeType === "video/webm") return "webm";
   if (mimeType === "audio/mpeg") return "mp3";
   if (mimeType === "audio/mp4") return "m4a";
   if (mimeType === "audio/wav") return "wav";
@@ -784,6 +793,9 @@ function mimeForFormat(format: string): string | null {
   if (format === "png") return "image/png";
   if (format === "webp") return "image/webp";
   if (format === "pdf") return "application/pdf";
+  if (format === "mp4") return "video/mp4";
+  if (format === "mov") return "video/quicktime";
+  if (format === "webm") return "video/webm";
   if (["mp3", "mpeg"].includes(format)) return "audio/mpeg";
   if (["m4a", "mp4"].includes(format)) return "audio/mp4";
   if (["wav", "wave"].includes(format)) return "audio/wav";
@@ -929,7 +941,13 @@ function formatMatchesMedia(
     (mediaType === "PDF" &&
       mimeType === "application/pdf" &&
       format === "pdf") ||
-    (mediaType === "AUDIO" && mimeForFormat(format) === mimeType)
+    (mediaType === "AUDIO" &&
+      ((mimeType === "audio/mp4" && ["mp4", "m4a"].includes(format)) ||
+        mimeForFormat(format) === mimeType)) ||
+    (mediaType === "VIDEO" &&
+      ((mimeType === "video/mp4" && format === "mp4") ||
+        (mimeType === "video/quicktime" && format === "mov") ||
+        (mimeType === "video/webm" && format === "webm")))
   );
 }
 

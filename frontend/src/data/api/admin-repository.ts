@@ -360,6 +360,7 @@ export const adminRepository = {
   },
   uploadFile(
     instruction: {
+      provider?: 'S3_COMPATIBLE' | 'CLOUDINARY'
       uploadUrl: string
       uploadMethod: 'PUT' | 'POST'
       uploadHeaders: Record<string, string>
@@ -375,6 +376,7 @@ export const adminRepository = {
         method: instruction.uploadMethod,
         headers: instruction.uploadHeaders,
         fields: instruction.uploadFields,
+        chunked: instruction.provider === 'CLOUDINARY' && file.type.startsWith('video/'),
       },
       file,
       onProgress,

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import type { ApiLessonVideo } from '@/lib/api/types'
 
@@ -42,13 +43,81 @@ export function YouTubeLessonPlayer({
   video,
   title,
   eager = false,
+  onPlaybackError,
 }: {
   video: ApiLessonVideo | null
   title: string
   eager?: boolean
+  onPlaybackError?: () => void
 }) {
+  const [playbackState, setPlaybackState] = useState<{
+    url: string | null
+    hasError: boolean
+    hasRefreshed: boolean
+  }>({ url: null, hasError: false, hasRefreshed: false })
+  const currentPlaybackUrl = video?.url ?? null
+  const currentPlaybackState =
+    playbackState.url === currentPlaybackUrl
+      ? playbackState
+      : { url: currentPlaybackUrl, hasError: false, hasRefreshed: false }
+
   const videoId =
-    video?.provider === 'YOUTUBE' && YOUTUBE_VIDEO_ID.test(video.videoId) ? video.videoId : null
+    video?.provider === 'YOUTUBE' &&
+    typeof video.videoId === 'string' &&
+    YOUTUBE_VIDEO_ID.test(video.videoId)
+      ? video.videoId
+      : null
+
+  if (video?.provider === 'CLOUDINARY') {
+    return (
+      <figure className="grid min-w-0 gap-3">
+        <div className="relative isolate aspect-video overflow-hidden rounded-2xl bg-ink-primary shadow-soft">
+          {video.url && !currentPlaybackState.hasError ? (
+            <video
+              className="size-full"
+              controls
+              preload="metadata"
+              playsInline
+              src={video.url}
+              aria-label={title}
+              onError={() => {
+                if (onPlaybackError && !currentPlaybackState.hasRefreshed) {
+                  setPlaybackState({
+                    url: currentPlaybackUrl,
+                    hasError: false,
+                    hasRefreshed: true,
+                  })
+                  onPlaybackError()
+                  return
+                }
+                setPlaybackState({
+                  url: currentPlaybackUrl,
+                  hasError: true,
+                  hasRefreshed: currentPlaybackState.hasRefreshed,
+                })
+              }}
+            >
+              Trình duyệt không hỗ trợ video bài giảng.
+            </video>
+          ) : currentPlaybackState.hasError ? (
+            <div className="grid size-full place-items-center px-5 text-center text-sm text-white">
+              Video không thể phát lúc này. Vui lòng tải lại bài học rồi thử lại.
+            </div>
+          ) : (
+            <div className="grid size-full place-items-center px-5 text-center text-sm text-white">
+              {video.error ?? 'Video bài giảng chưa sẵn sàng để phát.'}
+            </div>
+          )}
+        </div>
+        <figcaption className="flex flex-wrap items-center justify-between gap-3 text-sm text-ink-secondary">
+          <span>{title}</span>
+          <span className="rounded-full bg-surface-muted px-2.5 py-1 font-semibold">
+            Video Cloudinary
+          </span>
+        </figcaption>
+      </figure>
+    )
+  }
 
   if (!videoId) return null
 

@@ -40,4 +40,21 @@ describe("media upload intent validation", () => {
       }).success,
     ).toBe(false);
   });
+
+  it("accepts MP4, MOV, and WebM lesson video upload intents", () => {
+    for (const [originalName, mimeType] of [
+      ["lesson.mp4", "video/mp4"],
+      ["lesson.mov", "video/quicktime"],
+      ["lesson.webm", "video/webm"],
+    ] as const) {
+      expect(
+        uploadIntentSchema.safeParse({
+          ...baseInput,
+          mediaType: "VIDEO",
+          originalName,
+          mimeType,
+        }).success,
+      ).toBe(true);
+    }
+  });
 });

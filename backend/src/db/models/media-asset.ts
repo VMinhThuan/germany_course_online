@@ -60,6 +60,18 @@ const mediaAssetSchema = new Schema(
       default: "READY",
     },
     uploadExpiresAt: { type: Date, default: null },
+    cleanupStatus: {
+      type: String,
+      enum: ["NONE", "PENDING", "PROCESSING", "FAILED", "COMPLETED"],
+      required: true,
+      default: "NONE",
+    },
+    cleanupEligibleAt: { type: Date, default: null },
+    cleanupAttempts: { type: Number, required: true, default: 0, min: 0 },
+    cleanupNextRetryAt: { type: Date, default: null },
+    cleanupLastError: { type: String, default: null, maxlength: 500 },
+    cleanupLeaseExpiresAt: { type: Date, default: null },
+    cleanupLeaseToken: { type: String, default: null, select: false },
     deletedAt: { type: Date, default: null },
     referenceRevision: {
       type: Number,
@@ -86,6 +98,15 @@ mediaAssetSchema.index(
 mediaAssetSchema.index(
   { uploadStatus: 1, mediaType: 1, createdAt: -1, _id: -1 },
   { name: "ix_media_admin_library" },
+);
+mediaAssetSchema.index(
+  {
+    cleanupStatus: 1,
+    cleanupEligibleAt: 1,
+    cleanupNextRetryAt: 1,
+    cleanupLeaseExpiresAt: 1,
+  },
+  { name: "ix_media_cleanup_queue" },
 );
 
 type MediaAssetFields = InferSchemaType<typeof mediaAssetSchema>;

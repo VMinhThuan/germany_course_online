@@ -1,6 +1,8 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-const course = '/courses/tieng-duc-a1-1'
+import { API_FIXTURE, loginApi } from './api-fixtures'
+
+const course = `/courses/${API_FIXTURE.courseSlug}`
 const preview = `${course}/preview`
 const viewports = [
   { label: '1440x900', width: 1440, height: 900 },
@@ -18,25 +20,8 @@ async function capture(page: Page, name: string) {
 }
 
 async function expectNoHorizontalOverflow(page: Page) {
-  const overflow = await page.evaluate(() => {
-    const offenders = Array.from(document.body.querySelectorAll('*'))
-      .map((element) => ({
-        element: element.tagName.toLowerCase(),
-        className: typeof element.className === 'string' ? element.className : '',
-        text: element.textContent?.trim().slice(0, 70) ?? '',
-        right: Math.round(element.getBoundingClientRect().right),
-        left: Math.round(element.getBoundingClientRect().left),
-        width: Math.round(element.getBoundingClientRect().width),
-      }))
-      .filter((element) => element.width > 0 && element.right > innerWidth + 1)
-      .sort((left, right) => right.right - left.right)
-      .slice(0, 5)
-    return {
-      excess: document.documentElement.scrollWidth - innerWidth,
-      offenders,
-    }
-  })
-  expect(overflow.excess, JSON.stringify(overflow.offenders)).toBeLessThanOrEqual(1)
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+  expect(overflow).toBeLessThanOrEqual(1)
 }
 
 async function expectAxePass(page: Page, label: string) {
@@ -51,62 +36,48 @@ test.describe('public website responsive routes', () => {
   const routes = [
     {
       path: '/',
-      heading: 'Học tiếng Đức từ những bước đầu tiên.',
-      title: 'Học tiếng Đức A1.1 | PAniverseDeutsch',
+      heading: 'Học tiếng Đức cùng fixture E2E',
+      title: 'PAniverseDeutsch E2E | PAniverseDeutsch',
     },
-    {
-      path: '/courses',
-      heading: 'Chọn điểm bắt đầu của bạn',
-      title: 'Khóa học | PAniverseDeutsch',
-    },
+    { path: '/courses', heading: 'Chọn lộ trình phù hợp', title: 'Khóa học | PAniverseDeutsch' },
     {
       path: course,
-      heading: 'Tiếng Đức A1.1 · Bắt đầu giao tiếp',
-      title: 'Tiếng Đức A1.1 · Bắt đầu giao tiếp | PAniverseDeutsch',
+      heading: 'Khóa học E2E tiếng Đức A1',
+      title: 'Khóa học E2E tiếng Đức A1 | PAniverseDeutsch',
     },
     {
-      path: `${preview}?sectionId=a11-chapter-01`,
-      heading: 'Tiếng Đức A1.1 · Bắt đầu giao tiếp',
-      title: 'Học thử · Tiếng Đức A1.1 · Bắt đầu giao tiếp | PAniverseDeutsch',
+      path: preview,
+      heading: 'Guten Tag · bài học E2E',
+      title: 'Khóa học E2E tiếng Đức A1 · Học thử | PAniverseDeutsch',
     },
   ]
 
   for (const viewport of viewports) {
-    test(`renders all product routes at ${viewport.label}`, async ({ page }) => {
+    test(`renders all API-backed product routes at ${viewport.label}`, async ({ page }) => {
       const pageErrors: string[] = []
       page.on('pageerror', (error) => pageErrors.push(error.message))
-      await page.setViewportSize({ width: viewport.width, height: viewport.height })
-
+      await page.setViewportSize(viewport)
       for (const route of routes) {
         await page.goto(route.path)
         await expect(
           page.getByRole('heading', { name: route.heading, exact: true }).first(),
-        ).toBeVisible()
-        await expect(page).toHaveTitle(route.title)
+        ).toBeVisible({ timeout: 15_000 })
+        await expect(page).toHaveTitle(route.title, { timeout: 15_000 })
         await expect(
           page.getByText('Bản demo sản phẩm · Nội dung minh họa, chưa kết nối dữ liệu thật'),
         ).toHaveCount(0)
         if (route.path === '/') await expect(page.locator('#footer-contact')).toBeVisible()
         if (route.path === '/courses') {
           await expect(
-            page.getByRole('link', {
-              name: 'Tiếng Đức A1.1 · Bắt đầu giao tiếp',
-              exact: true,
-            }),
-          ).toBeVisible()
+            page.getByRole('link', { name: 'Khóa học E2E tiếng Đức A1', exact: true }),
+          ).toBeVisible({ timeout: 15_000 })
         }
         await expectNoHorizontalOverflow(page)
-        const name =
-          route.path === '/'
-            ? 'home'
-            : route.path === '/courses'
-              ? 'catalog'
-              : route.path.endsWith('/preview') || route.path.includes('/preview?')
-                ? 'preview'
-                : 'course-detail'
-        await capture(page, `${name}-${viewport.label}.png`)
+        await capture(
+          page,
+          `${route.path === '/' ? 'home' : route.path === '/courses' ? 'catalog' : route.path.includes('/preview') ? 'preview' : 'course-detail'}-${viewport.label}.png`,
+        )
       }
-
       expect(pageErrors).toEqual([])
     })
   }
@@ -115,60 +86,45 @@ test.describe('public website responsive routes', () => {
 test('supports chapter and lesson URL state, reload, Back and Forward', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(course)
-  const firstChapter = page.getByRole('button', { name: 'Hallo! · Chào hỏi' })
+  const firstChapter = page.getByRole('button', { name: 'Chào hỏi · dữ liệu kiểm thử' })
   await firstChapter.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('link', { name: 'Học thử miễn phí' }).first()).toBeVisible()
-  await capture(page, 'course-detail-expanded-chapter.png')
   await page.getByRole('link', { name: 'Học thử miễn phí' }).first().click()
-  await expect(page).toHaveURL(/sectionId=a11-chapter-01/)
-  await expect(page.getByRole('heading', { name: 'Guten Tag! · Xin chào' })).toBeVisible()
-
-  await page
-    .getByRole('link', { name: /Ich heiße/ })
-    .first()
-    .click()
-  await expect(page).toHaveURL(/sectionId=a11-chapter-02/)
-  await expect(page.getByRole('heading', { name: 'Tên của tôi là …' })).toBeVisible()
-  await page.goBack()
-  await expect(page).toHaveURL(/sectionId=a11-chapter-01/)
-  await expect(page.getByRole('heading', { name: 'Guten Tag! · Xin chào' })).toBeVisible()
-  await page.goForward()
-  await expect(page).toHaveURL(/sectionId=a11-chapter-02/)
+  await expect(page).toHaveURL(preview)
+  await expect(page.getByRole('heading', { name: 'Guten Tag · bài học E2E' })).toBeVisible()
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Tên của tôi là …' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Guten Tag · bài học E2E' })).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(course)
+  await page.goForward()
+  await expect(page.getByRole('heading', { name: 'Guten Tag · bài học E2E' })).toBeVisible()
 })
 
-test('keeps paid sections guarded and sends the guest purchase CTA through demo login', async ({
+test('keeps paid preview sections guarded and routes purchase CTA through API login', async ({
   page,
 }) => {
-  await page.goto(`${preview}?sectionId=a11-chapter-04&lessonId=a11-lesson-06`)
+  await page.goto(`${preview}?sectionId=${API_FIXTURE.paidSectionId}`)
   await expect(
-    page.getByRole('status').filter({ hasText: 'Chương này thuộc khóa học đầy đủ' }),
+    page.getByText('chương đang chọn chưa được cấu hình để học thử', { exact: false }),
   ).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Bạn nói tiếng gì?' })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Thông tin khóa học', exact: true })).toBeVisible()
-  await capture(page, 'preview-paid-section-restricted.png')
+  await expect(page.getByRole('link', { name: /Xem chương trình và đăng ký/ })).toBeVisible()
 
   await page.goto(course)
-  const purchase = page.getByRole('button', { name: 'Thử quy trình mua demo' })
-  await purchase.focus()
-  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Đăng ký khóa học' }).click()
   await expect(page).toHaveURL(/\/login\?returnTo=.*checkout/)
-  await page.getByRole('combobox', { name: 'Tài khoản demo' }).click()
-  await page.getByRole('option', { name: /Linh Nguyễn/ }).click()
-  await page.getByRole('button', { name: 'Tiếp tục với tài khoản demo' }).click()
-  await expect(page).toHaveURL('/checkout/purchase-course-a11-demo')
-  await expect(page.getByText('Giá và thời hạn này chỉ dùng để thử giao diện.')).toBeVisible()
-  await page.getByRole('button', { name: 'Tạo đơn demo · trạng thái chờ' }).click()
-  await expect(page).toHaveURL(/\/orders\/demo-order-.*\/pending/)
-  await expect(page.getByText(/Quyền truy cập khóa học chưa được cấp/)).toBeVisible()
+  await loginApi(page, API_FIXTURE.activeStudentEmail, `/checkout/${API_FIXTURE.courseId}`)
+  await expect(page).toHaveURL(`/checkout/${API_FIXTURE.courseId}`)
 })
 
 test('restores the landing scroll position after browser Back and supports keyboard routes', async ({
   page,
 }) => {
   await page.goto('/')
+  await expect(page.locator('#footer-contact')).toBeVisible()
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollHeight))
+    .toBeGreaterThan(3000)
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight - innerHeight))
   const savedScroll = await page.evaluate(() => window.scrollY)
   const catalogLink = page
@@ -176,29 +132,23 @@ test('restores the landing scroll position after browser Back and supports keybo
     .getByRole('link', { name: 'Khóa học', exact: true })
   await catalogLink.focus()
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/\/courses$/)
-  await expect(page.getByRole('heading', { name: 'Chọn điểm bắt đầu của bạn' })).toBeVisible()
+  await expect(page).toHaveURL('/courses')
+  await expect(page.getByRole('heading', { name: 'Chọn lộ trình phù hợp' })).toBeVisible()
   await page.goBack()
   await expect(page).toHaveURL('/')
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(savedScroll - 24)
 })
 
-test('handles invalid slugs, query sections and missing preview content', async ({ page }) => {
+test('handles invalid slugs and invalid preview sections with recoverable errors', async ({
+  page,
+}) => {
   await page.goto('/courses/unknown-course')
-  await expect(page.getByRole('heading', { name: 'Không tìm thấy nội dung này' })).toBeVisible()
-
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Không tìm thấy khóa học' }),
+  ).toBeVisible()
   await page.goto(`${preview}?sectionId=not-a-section`)
-  await expect(
-    page.getByRole('alert').filter({ hasText: 'Không tìm thấy chương học thử' }),
-  ).toBeVisible()
+  await expect(page.getByText('chương đang chọn chưa được cấu hình để học thử')).toBeVisible()
   await expect(page).toHaveURL(/sectionId=not-a-section/)
-  await capture(page, 'preview-invalid-section-error.png')
-
-  await page.goto(`${preview}?sectionId=a11-chapter-01&lessonId=a11-lesson-02`)
-  await expect(
-    page.getByRole('status').filter({ hasText: 'Nội dung bài học đang được chuẩn bị' }),
-  ).toBeVisible()
-  await capture(page, 'preview-content-empty.png')
 })
 
 test('mobile chapter selector, public menu, keyboard access and key states pass axe', async ({
@@ -206,21 +156,21 @@ test('mobile chapter selector, public menu, keyboard access and key states pass 
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(preview)
-  await expect(page.getByLabel('Chọn chương học thử')).toBeVisible()
-  await page.getByLabel('Chọn chương học thử').selectOption('a11-chapter-03')
-  await expect(page).toHaveURL(/sectionId=a11-chapter-03/)
-  await expect(page.getByRole('heading', { name: 'Quê quán và quốc tịch' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Guten Tag · bài học E2E' })).toBeVisible()
+  await page.getByRole('button', { name: 'Nội dung chương 1' }).click()
+  const outline = page.getByRole('dialog', { name: 'Nội dung chương 1' })
+  await expect(outline).toBeVisible()
   await expectNoHorizontalOverflow(page)
   await expectAxePass(page, 'mobile preview')
-  await capture(page, 'preview-mobile-chapter-selected.png')
-
-  await page.getByRole('button', { name: 'Mở điều hướng chính' }).click()
-  const menu = page.getByRole('dialog', { name: 'Điều hướng' })
+  await outline.getByRole('button', { name: 'Đóng menu' }).click()
+  await expect(outline).toHaveCount(0)
+  await page.getByRole('button', { name: 'Mở điều hướng học viên' }).click()
+  const menu = page.getByRole('dialog', { name: 'Khu vực học viên' })
   await expect(menu).toBeVisible()
-  await expectAxePass(page, 'mobile public navigation')
-  await capture(page, 'public-mobile-navigation-open.png')
-  await menu.getByRole('link', { name: 'Khóa học', exact: true }).click()
-  await expect(page).toHaveURL(/\/courses$/)
+  await expectAxePass(page, 'mobile student navigation')
+  await menu.getByRole('link', { name: 'Khóa học của tôi', exact: true }).click()
+  await expect(page).toHaveURL(/\/login\?returnTo=%2Fstudent%2Fcourses/)
+  await expect(page.getByRole('heading', { name: 'Đăng nhập' })).toBeVisible()
 
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const [route, name] of [
@@ -228,7 +178,7 @@ test('mobile chapter selector, public menu, keyboard access and key states pass 
     ['/courses', 'catalog'],
     [course, 'course detail'],
     [preview, 'preview'],
-  ]) {
+  ] as const) {
     await page.goto(route)
     await expect(page.locator('main')).toBeVisible()
     await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()

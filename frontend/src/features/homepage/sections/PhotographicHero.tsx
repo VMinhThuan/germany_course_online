@@ -1,5 +1,6 @@
 import { ArrowRight } from 'lucide-react'
 import { LinkButton } from '@/shared/ui'
+import { OptimizedImage } from '@/shared/media/OptimizedImage'
 import { BilingualSectionHeading } from '../components/BilingualSectionHeading'
 import { homepageContent } from '../content/homepage-content'
 
@@ -54,12 +55,13 @@ export function PhotographicHero({
         </div>
 
         <figure className="homepage-hero__media relative mx-auto w-full max-w-[39rem] md:ml-auto">
-          <img
+          <OptimizedImage
             src={imageUrl || '/assets/homepage/paniverse-hero.webp'}
             alt="Người học đang xem bài học tiếng Đức và ghi chú tại bàn học."
             width="1500"
             height="1000"
-            fetchPriority="high"
+            priority
+            sizes="(min-width: 768px) 39rem, 100vw"
             className="homepage-hero__image size-full object-cover"
           />
         </figure>

@@ -147,12 +147,17 @@ const lessonVideo = z.strictObject({
   provider: z.literal("YOUTUBE"),
   videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
 });
+const lessonCloudinaryVideo = z.strictObject({
+  provider: z.literal("CLOUDINARY"),
+  assetId: objectId,
+});
+const lessonVideoInput = z.union([lessonVideo, lessonCloudinaryVideo]);
 export const createLessonSchema = z
   .strictObject({
     title: text(180).min(1),
     description: nullableText(2_000).optional(),
     content: lessonContent.optional(),
-    video: lessonVideo.nullable().optional(),
+    video: lessonVideoInput.nullable().optional(),
     solutionVideo: lessonVideo.nullable().optional(),
     lessonType: z.enum(["LECTURE", "PRACTICE"]),
     estimatedMinutes: z.number().int().min(0).max(1440).nullable().optional(),
@@ -173,7 +178,7 @@ export const lessonPatchSchema = z
     title: text(180).min(1).optional(),
     description: nullableText(2_000).optional(),
     content: lessonContent.optional(),
-    video: lessonVideo.nullable().optional(),
+    video: lessonVideoInput.nullable().optional(),
     solutionVideo: lessonVideo.nullable().optional(),
     lessonType: z.enum(["LECTURE", "PRACTICE"]).optional(),
     estimatedMinutes: z.number().int().min(0).max(1440).nullable().optional(),
@@ -301,7 +306,7 @@ export const quizWriteSchema = z
 
 const mimeByType = {
   IMAGE: ["image/jpeg", "image/png", "image/webp"],
-  VIDEO: ["video/mp4"],
+  VIDEO: ["video/mp4", "video/quicktime", "video/webm"],
   AUDIO: ["audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg"],
   PDF: ["application/pdf"],
 } as const;
@@ -346,6 +351,8 @@ export const uploadIntentSchema = z
       png: "image/png",
       webp: "image/webp",
       mp4: value.mediaType === "AUDIO" ? "audio/mp4" : "video/mp4",
+      mov: "video/quicktime",
+      webm: "video/webm",
       mp3: "audio/mpeg",
       m4a: "audio/mp4",
       wav: "audio/wav",
@@ -367,7 +374,9 @@ export const uploadIntentSchema = z
       });
     const maxBytes: Record<string, number> = {
       IMAGE: 20 * 1024 * 1024,
-      VIDEO: 250 * 1024 * 1024,
+      // The browser uses Cloudinary chunked upload above 20 MB; the application cap remains 100 MB
+      // until account limits and long-running upload behavior are verified in Preview.
+      VIDEO: 100 * 1024 * 1024,
       AUDIO: 50 * 1024 * 1024,
       PDF: 40 * 1024 * 1024,
       FILE: MAX_WEB_CONTENT_FILE_BYTES,

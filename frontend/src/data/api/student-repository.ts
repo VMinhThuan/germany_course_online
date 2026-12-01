@@ -276,6 +276,31 @@ async function getSignedMedia(
   }
 }
 
+async function getSignedLessonVideo(
+  video: ApiLessonWorkspace['video'],
+  lessonId: string,
+): Promise<ApiLessonWorkspace['video']> {
+  if (!video || video.provider === 'YOUTUBE') return video
+  if (!video.assetId) return { ...video, error: 'Video bài giảng chưa được liên kết.' }
+  try {
+    const access = await apiRequest<ApiMediaAccess>('/learn/media-access', {
+      method: 'POST',
+      body: { assetId: video.assetId, lessonId },
+    })
+    return { ...video, url: access.url, expiresAt: access.expiresAt }
+  } catch (error) {
+    return {
+      ...video,
+      error:
+        error instanceof ApiError && error.status === 503
+          ? 'Video bài giảng tạm thời chưa sẵn sàng.'
+          : error instanceof Error
+            ? error.message
+            : 'Không tải được video bài giảng.',
+    }
+  }
+}
+
 async function toLessonExercise(exercise: ApiExercise): Promise<StudentLessonExerciseViewModel> {
   const questionAssets =
     exercise.exerciseType === 'FILE_BASED'
@@ -399,8 +424,9 @@ const learning: StudentLearningRepository = {
     const workspace = await apiRequest<ApiLessonWorkspace>(
       `/learn/lessons/${encodeURIComponent(lessonId)}`,
     )
-    const [course, media, solutionVideos, exercises] = await Promise.all([
+    const [course, video, media, solutionVideos, exercises] = await Promise.all([
       apiRequest<ApiStudentCourseOverview>(`/me/courses/${encodeURIComponent(workspace.courseId)}`),
+      getSignedLessonVideo(workspace.video, workspace.id),
       Promise.all(
         (workspace.media.length ? workspace.media : workspace.assets).map((asset) =>
           getSignedMedia(asset, { lessonId: workspace.id }),
@@ -457,7 +483,7 @@ const learning: StudentLearningRepository = {
         ? { lessonNumber: courseLessons[currentLessonIndex]!.lessonNumber }
         : {}),
       paragraphs: extractParagraphs(workspace.content),
-      video: workspace.video,
+      video,
       solutionVideo: workspace.solutionVideo,
       media,
       access: toAccess(course.access),

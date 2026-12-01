@@ -271,17 +271,25 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   }
 }
 
+const CLOUDINARY_CHUNK_SIZE = 20 * 1024 * 1024
+
 export async function uploadWithProgress(
   instruction: {
     url: string
     method: 'PUT' | 'POST'
     headers?: Record<string, string>
     fields?: Record<string, string>
+    chunked?: boolean
   },
   file: File,
   onProgress: (percent: number) => void,
   signal?: AbortSignal,
 ) {
+  if (instruction.chunked && file.size > CLOUDINARY_CHUNK_SIZE) {
+    await uploadInChunks(instruction, file, onProgress, signal)
+    return
+  }
+
   return new Promise<void>((resolve, reject) => {
     const request = new XMLHttpRequest()
     const cleanup = () => signal?.removeEventListener('abort', abort)
@@ -333,5 +341,104 @@ export async function uploadWithProgress(
     }
     signal?.addEventListener('abort', abort, { once: true })
     request.send(instruction.method === 'PUT' ? file : body)
+  })
+}
+
+async function uploadInChunks(
+  instruction: {
+    url: string
+    method: 'PUT' | 'POST'
+    headers?: Record<string, string>
+    fields?: Record<string, string>
+  },
+  file: File,
+  onProgress: (percent: number) => void,
+  signal?: AbortSignal,
+) {
+  const uploadId =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+
+  for (let start = 0; start < file.size; start += CLOUDINARY_CHUNK_SIZE) {
+    const end = Math.min(file.size, start + CLOUDINARY_CHUNK_SIZE) - 1
+    const chunk = file.slice(start, end + 1)
+    let lastError: unknown
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        await uploadChunk(instruction, chunk, file.name, uploadId, start, end, file.size, signal)
+        lastError = undefined
+        break
+      } catch (error) {
+        lastError = error
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 400 * 2 ** attempt))
+      }
+    }
+    if (lastError) throw lastError
+    onProgress(Math.round(((end + 1) / file.size) * 100))
+  }
+}
+
+function uploadChunk(
+  instruction: {
+    url: string
+    method: 'PUT' | 'POST'
+    headers?: Record<string, string>
+    fields?: Record<string, string>
+  },
+  chunk: Blob,
+  fileName: string,
+  uploadId: string,
+  start: number,
+  end: number,
+  total: number,
+  signal?: AbortSignal,
+) {
+  return new Promise<void>((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    const cleanup = () => signal?.removeEventListener('abort', abort)
+    const abort = () => request.abort()
+    request.open(instruction.method, instruction.url)
+    for (const [name, value] of Object.entries(instruction.headers ?? {}))
+      request.setRequestHeader(name, value)
+    request.setRequestHeader('X-Unique-Upload-Id', uploadId)
+    request.setRequestHeader('Content-Range', `bytes ${start}-${end}/${total}`)
+    request.onload = () => {
+      cleanup()
+      if (request.status >= 200 && request.status < 300) resolve()
+      else
+        reject(
+          new ApiError({
+            status: request.status,
+            code: 'MEDIA_UPLOAD_FAILED',
+            message: 'Nhà cung cấp tệp không xác nhận được phần tải lên.',
+          }),
+        )
+    }
+    request.onerror = () => {
+      cleanup()
+      reject(
+        new ApiError({
+          status: 0,
+          code: 'MEDIA_UPLOAD_FAILED',
+          message: 'Không thể kết nối nhà cung cấp tệp.',
+        }),
+      )
+    }
+    request.onabort = () => {
+      cleanup()
+      reject(
+        new ApiError({ status: 0, code: 'REQUEST_ABORTED', message: 'Lượt tải lên đã bị hủy.' }),
+      )
+    }
+    if (signal?.aborted) {
+      request.abort()
+      return
+    }
+    signal?.addEventListener('abort', abort, { once: true })
+    const body = new FormData()
+    for (const [name, value] of Object.entries(instruction.fields ?? {})) body.append(name, value)
+    body.append('file', chunk, fileName)
+    request.send(body)
   })
 }

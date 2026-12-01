@@ -30,17 +30,46 @@ export function ProductRouteEffects() {
   const navigationType = useNavigationType()
   const positions = useRef(new Map<string, { x: number; y: number }>())
   const firstRender = useRef(true)
+  const positionKey = `${location.pathname}${location.search}${location.hash}`
+
+  function readStoredPosition(key: string) {
+    try {
+      const raw = window.sessionStorage.getItem(`paniverse-scroll:${key}`)
+      if (!raw) return undefined
+      const value = JSON.parse(raw) as { x?: unknown; y?: unknown }
+      return typeof value.x === 'number' && typeof value.y === 'number'
+        ? { x: value.x, y: value.y }
+        : undefined
+    } catch {
+      return undefined
+    }
+  }
 
   useEffect(() => {
+    const previous = window.history.scrollRestoration
+    window.history.scrollRestoration = 'manual'
+    return () => {
+      window.history.scrollRestoration = previous
+    }
+  }, [])
+
+  useLayoutEffect(() => {
     const savePosition = () => {
-      positions.current.set(location.key, { x: window.scrollX, y: window.scrollY })
+      const position = { x: window.scrollX, y: window.scrollY }
+      positions.current.set(location.key, position)
+      positions.current.set(positionKey, position)
+      try {
+        window.sessionStorage.setItem(`paniverse-scroll:${positionKey}`, JSON.stringify(position))
+      } catch {
+        // Scroll restoration remains best-effort when storage is unavailable.
+      }
     }
     window.addEventListener('scroll', savePosition, { passive: true })
     return () => {
       savePosition()
       window.removeEventListener('scroll', savePosition)
     }
-  }, [location.key])
+  }, [location.key, positionKey])
 
   useLayoutEffect(() => {
     if (firstRender.current) {
@@ -56,15 +85,32 @@ export function ProductRouteEffects() {
     }
 
     if (navigationType === 'POP') {
-      const saved = positions.current.get(location.key)
+      const saved =
+        positions.current.get(location.key) ??
+        positions.current.get(positionKey) ??
+        readStoredPosition(positionKey)
       if (saved) {
-        requestAnimationFrame(() => window.scrollTo(saved.x, saved.y))
+        let frame = 0
+        let cancelled = false
+        const restore = () => {
+          if (cancelled) return
+          window.scrollTo(saved.x, saved.y)
+          frame += 1
+          if (frame < 60) {
+            requestAnimationFrame(restore)
+          }
+        }
+        window.setTimeout(restore, 0)
+        requestAnimationFrame(restore)
+        return () => {
+          cancelled = true
+        }
       }
       return
     }
 
     window.scrollTo(0, 0)
-  }, [location.hash, location.key, location.pathname, navigationType])
+  }, [location.hash, location.key, location.pathname, navigationType, positionKey])
 
   return null
 }
