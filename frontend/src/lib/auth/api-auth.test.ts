@@ -46,3 +46,15 @@ describe('apiAuth session restoration', () => {
     expect(clientMock.apiRequest).not.toHaveBeenCalled()
   })
 })
+
+describe('apiAuth password reset', () => {
+  it('sends the field expected by the reset API', async () => {
+    await apiAuth.resetPassword('reset-token', 'a-new-password-long-enough')
+
+    expect(clientMock.apiRequest).toHaveBeenCalledWith('/auth/password/reset', {
+      method: 'POST',
+      auth: false,
+      body: { token: 'reset-token', newPassword: 'a-new-password-long-enough' },
+    })
+  })
+})

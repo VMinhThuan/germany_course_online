@@ -86,7 +86,7 @@ export const apiAuth = {
     await apiRequest<Record<string, never>>('/auth/password/reset', {
       method: 'POST',
       auth: false,
-      body: { token, password },
+      body: { token, newPassword: password },
     })
   },
 
