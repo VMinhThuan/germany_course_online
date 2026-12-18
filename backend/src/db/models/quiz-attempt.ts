@@ -33,6 +33,7 @@ const snapshotQuestionSchema = new Schema(
 const gradingSnapshotSchema = new Schema(
   {
     title: { type: String, required: true },
+    isMiniTest: { type: Boolean, default: false },
     showCorrectAnswers: { type: Boolean, required: true },
     passScorePercent: { type: Number, default: null },
     questions: { type: [snapshotQuestionSchema], required: true },

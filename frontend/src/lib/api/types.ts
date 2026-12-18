@@ -219,6 +219,7 @@ export interface ApiExerciseAsset {
 }
 
 export interface ApiExercise {
+  isMiniTest?: boolean
   id: string
   lessonId: string
   title: string
@@ -475,6 +476,7 @@ export interface ApiAdminLesson {
 }
 
 export interface ApiAdminExercise {
+  isMiniTest?: boolean
   id: string
   lessonId: string
   title: string

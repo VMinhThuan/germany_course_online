@@ -1,3 +1,4 @@
+import ExcelJS from 'exceljs'
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
@@ -349,6 +350,54 @@ describe('course content management', () => {
     const row = await screen.findByRole('row', { name: /Quiz ngữ pháp/ })
     expect(within(row).queryByRole('button', { name: 'Chọn bài học' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Tạo bài tập quiz' })).toBeVisible()
+  })
+
+  it('creates a mini test draft from Excel after checking every row', async () => {
+    const user = userEvent.setup()
+    renderPage(<AdminExercisesPage />)
+    await user.click(await screen.findByRole('button', { name: 'Mini test từ Excel' }))
+    await chooseExerciseLocation(user)
+    const workbook = new ExcelJS.Workbook()
+    const sheet = workbook.addWorksheet('Test')
+    sheet.addRows([
+      ['Đề bài: Kreuzen Sie an.'],
+      ['Câu', 'Câu hỏi', 'Đáp án A', 'Đáp án B', 'Đáp án C', 'Đáp án đúng'],
+      [1, 'Du ___ Vietnamesisch.', 'spricht', 'sprichst ', 'sprechst', 'D'],
+    ])
+    async function upload() {
+      const bytes = await workbook.xlsx.writeBuffer()
+      await user.upload(
+        screen.getByLabelText('Chọn tệp Mini test'),
+        new File([new Uint8Array(bytes)], 'Quiz Verben.xlsx'),
+      )
+    }
+    await upload()
+    expect(await screen.findByText(/F3 ·/)).toBeVisible()
+    const save = screen.getByRole('button', { name: 'Lưu bản nháp' })
+    expect(save).toBeDisabled()
+    sheet.getCell('F3').value = ' B '
+    await upload()
+    expect(await screen.findByText('B. sprichst')).toBeVisible()
+    await user.click(save)
+    await waitFor(() =>
+      expect(adminRepository.createExercise).toHaveBeenCalledWith(
+        lesson.id,
+        expect.objectContaining({
+          title: 'Verben',
+          instructions: 'Kreuzen Sie an.',
+          status: 'DRAFT',
+          exerciseType: 'QUIZ',
+          miniTest: [
+            {
+              questionText: 'Du ___ Vietnamesisch.',
+              options: ['spricht', 'sprichst', 'sprechst'],
+              answer: 'B',
+            },
+          ],
+        }),
+        expect.any(String),
+      ),
+    )
   })
 
   it('uploads and attaches a selected PDF when creating an exercise in the dialog', async () => {

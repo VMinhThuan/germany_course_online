@@ -824,7 +824,14 @@ export function createStudentProductRepositories(
           prompt: question.prompt,
           isCorrect: attempt.selectedAnswers[question.id] === quizAnswerKey[question.id],
           ...(attempt.selectedAnswers[question.id]
-            ? { selectedOptionId: attempt.selectedAnswers[question.id]! }
+            ? {
+                selectedOptionId: attempt.selectedAnswers[question.id]!,
+                selectedOption: question.options.find(
+                  (o) => o.id === attempt.selectedAnswers[question.id],
+                )!.label,
+                correctOption: question.options.find((o) => o.id === quizAnswerKey[question.id])!
+                  .label,
+              }
             : {}),
           ...(quizAnswerKey[question.id] ? { correctOptionId: quizAnswerKey[question.id] } : {}),
           explanation:

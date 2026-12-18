@@ -108,6 +108,7 @@ export function exerciseDto(value: Doc) {
     title: String(value.title),
     description: value.description ?? null,
     instructions: String(value.instructions),
+    ...(value.isMiniTest ? { isMiniTest: true } : {}),
     exerciseType: String(value.exerciseType),
     completionMode: String(value.completionMode),
     isRequired: Boolean(value.isRequired),

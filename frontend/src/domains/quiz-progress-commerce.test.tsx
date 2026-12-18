@@ -45,6 +45,7 @@ describe('quiz components', () => {
     expect(screen.queryByText(/Đáp án đúng:/)).not.toBeInTheDocument()
     rerender(<QuizResult result={MOCK_QUIZ_RESULT} onRetry={() => undefined} />)
     expect(screen.getAllByText(/Đáp án đúng:/)).toHaveLength(2)
+    expect(screen.getByText('Bạn chọn: Ich wohne …')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Làm bài mới' })).toBeVisible()
   })
 
@@ -95,6 +96,20 @@ describe('quiz components', () => {
     rerender(<QuizReview result={unansweredResult} />)
     expect(screen.getByText('Bạn chưa chọn đáp án. Hãy chọn đáp án để xem kết quả.')).toBeVisible()
     expect(screen.queryByText(/Đáp án đúng:/)).not.toBeInTheDocument()
+  })
+
+  it('shows the returned key for skipped mini test questions', () => {
+    render(
+      <QuizReview
+        result={{
+          ...MOCK_QUIZ_RESULT,
+          review: [
+            { questionId: 'q', prompt: 'Du ___', isCorrect: false, correctOption: 'sprichst' },
+          ],
+        }}
+      />,
+    )
+    expect(screen.getByText('Đáp án đúng: sprichst')).toBeVisible()
   })
 
   it('shows a persisted attempt status and disables answer controls while saving', () => {

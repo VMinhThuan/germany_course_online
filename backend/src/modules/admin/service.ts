@@ -863,10 +863,12 @@ export class AdminService {
       )
         throw notFound("Lesson parent not found.");
       assertExerciseCompatibility(input.exerciseType, input.completionMode);
+      const { miniTest, ...fields } = input;
       const [exercise] = await Exercise.create(
         [
           {
-            ...input,
+            ...fields,
+            isMiniTest: Boolean(miniTest),
             lessonId: parentId,
             description: input.description ?? null,
             deletedAt: null,
@@ -874,6 +876,32 @@ export class AdminService {
         ],
         { session },
       );
+      if (miniTest) {
+        await Quiz.create(
+          [
+            {
+              exerciseId: exercise!._id,
+              title: input.title,
+              description: input.instructions,
+              showCorrectAnswers: true,
+              questions: miniTest.map(
+                ({ questionText, options, answer }, sortOrder) => ({
+                  questionText,
+                  sortOrder,
+                  questionType: "SINGLE_CHOICE",
+                  points: mongoose.Types.Decimal128.fromString("1"),
+                  options: options.map((optionText, index) => ({
+                    optionText,
+                    sortOrder: index,
+                    isCorrect: "ABC"[index] === answer,
+                  })),
+                }),
+              ),
+            },
+          ],
+          { session },
+        );
+      }
       if (input.status === "PUBLISHED")
         await this.assertExercisePublishable(exercise!._id, session);
       await audit(
@@ -925,6 +953,12 @@ export class AdminService {
       const mergedMode =
         patch.completionMode ?? String(exercise.get("completionMode"));
       assertExerciseCompatibility(mergedType, mergedMode);
+      if (exercise.get("isMiniTest") && mergedType !== "QUIZ")
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          "Mini tests must remain quizzes.",
+        );
       if (patch.lessonId) {
         const destination = await Lesson.findOne({
           _id: objectId(patch.lessonId),

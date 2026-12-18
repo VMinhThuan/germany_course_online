@@ -532,6 +532,42 @@ describe("BE-03B Admin CMS, media, account security, enrollment and audit APIs",
     expect(invalidVideo.status).toBe(400);
   });
 
+  it("creates a mini test with a validated answer key in one request", async () => {
+    const course = await makeCourse();
+    const section = await makeSection(course._id);
+    const lesson = await makeLesson(section._id);
+    const create = (answer: string) =>
+      as(admin, "post", `/api/v1/admin/lessons/${lesson.id}/exercises`).send({
+        title: "Verben",
+        instructions: "Kreuzen Sie an.",
+        exerciseType: "QUIZ",
+        completionMode: "QUIZ_SUBMISSION",
+        isRequired: true,
+        sortOrder: 1,
+        status: "DRAFT",
+        miniTest: [
+          {
+            questionText: "Du ___ Vietnamesisch.",
+            options: ["spricht", "sprichst", "sprechst"],
+            answer,
+          },
+        ],
+      });
+    expect((await create("D")).status).toBe(400);
+    const response = await create("B");
+    expect(response.body.data).toMatchObject({
+      isMiniTest: true,
+      status: "DRAFT",
+    });
+    const quiz = await Quiz.findOne({ exerciseId: response.body.data.id });
+    expect(quiz?.showCorrectAnswers).toBe(true);
+    expect(quiz?.questions[0]?.options.map((o) => o.isCorrect)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+
   it("rejects impossible exercise modes, reassigns a quiz, and publishes it", async () => {
     const course = await makeCourse();
     const section = await makeSection(course._id);

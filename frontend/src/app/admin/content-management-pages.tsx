@@ -1,3 +1,4 @@
+import { MiniTestImport, type MiniTestRows } from './mini-test-import'
 import { useEffect, useState, type DragEvent, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -742,6 +743,9 @@ export function AdminExercisesPage() {
   const [search, setSearch] = useState('')
   const [title, setTitle] = useState('')
   const [instructions, setInstructions] = useState('')
+  const [mini, setMini] = useState(false)
+  const [miniOnly, setMiniOnly] = useState(false)
+  const [rows, setRows] = useState<MiniTestRows>([])
   const [exerciseType, setExerciseType] = useState<'FILE_BASED' | 'QUIZ'>('FILE_BASED')
   const [mediaSelections, setMediaSelections] = useState<ExerciseMediaSelection[]>([])
   const [mediaProgress, setMediaProgress] = useState<number | null>(null)
@@ -762,10 +766,12 @@ export function AdminExercisesPage() {
       adminRepository.updateExercise(id, { status }),
   )
   const remove = useAdminMutation((id: string) => adminRepository.deleteExercise(id))
-  const filtered = (exercises.data ?? []).filter((row) =>
-    normalizeSearch(
-      `${row.exercise.title} ${row.exercise.instructions} ${row.lesson.title} ${row.section.title} ${row.course.title} ${row.course.code}`,
-    ).includes(normalizeSearch(search)),
+  const filtered = (exercises.data ?? []).filter(
+    (row) =>
+      (!miniOnly || row.exercise.isMiniTest) &&
+      normalizeSearch(
+        `${row.exercise.title} ${row.exercise.instructions} ${row.lesson.title} ${row.section.title} ${row.course.title} ${row.course.code}`,
+      ).includes(normalizeSearch(search)),
   )
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -774,7 +780,19 @@ export function AdminExercisesPage() {
       setValidation('Chọn khóa học, chương và bài học chứa bài tập này.')
       return
     }
+    if (
+      mini &&
+      (!rows.length ||
+        !title.trim() ||
+        title.trim().length > 180 ||
+        !instructions.trim() ||
+        instructions.trim().length > 4000)
+    ) {
+      setValidation('Kiểm tra tệp, tên bài (tối đa 180 ký tự) và hướng dẫn (tối đa 4.000 ký tự).')
+      return
+    }
     const input = {
+      ...(mini ? { miniTest: rows } : {}),
       title: title.trim(),
       description: null,
       instructions: instructions.trim(),
@@ -784,6 +802,10 @@ export function AdminExercisesPage() {
       sortOrder: exercises.data?.length ?? 0,
       status: 'DRAFT',
     }
+    if (mini && new TextEncoder().encode(JSON.stringify(input)).length > 100 * 1024) {
+      setValidation('Nội dung vượt quá 100 KB. Hãy chia thành nhiều Mini test nhỏ hơn.')
+      return
+    }
     setIsSavingExercise(true)
     try {
       const exercise = await create.mutateAsync({
@@ -792,7 +814,7 @@ export function AdminExercisesPage() {
         key: idempotency.get(input),
       })
       idempotency.clear()
-      if (mediaSelections.length > 0) {
+      if (exerciseType === 'FILE_BASED' && mediaSelections.length > 0) {
         try {
           await uploadAndAttachExerciseMedia(exercise.id, mediaSelections, setMediaProgress)
           notifications.success('Đã tạo bài tập và gắn tệp.')
@@ -813,7 +835,11 @@ export function AdminExercisesPage() {
       setCreateOpen(false)
       setValidation('')
       if (exercise.exerciseType === 'QUIZ') {
-        notifications.success('Đã tạo quiz. Hãy thêm câu hỏi ở trang chi tiết.')
+        notifications.success(
+          mini
+            ? 'Đã lưu bản nháp Mini test. Kiểm tra rồi xuất bản để học viên làm bài.'
+            : 'Đã tạo quiz. Hãy thêm câu hỏi ở trang chi tiết.',
+        )
         navigate(exercisePath(courseId, sectionId, lessonId, exercise.id))
         return
       }
@@ -865,6 +891,11 @@ export function AdminExercisesPage() {
           to={exercisePath(row.course.id, row.section.id, row.lesson.id, row.exercise.id)}
           className="font-semibold text-action-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-action-primary"
         >
+          {row.exercise.isMiniTest && (
+            <span className="mr-2 inline-block rounded-md bg-surface-blue px-2 py-1 text-xs">
+              Mini test
+            </span>
+          )}
           {row.exercise.title}
         </Link>
       ),
@@ -942,6 +973,20 @@ export function AdminExercisesPage() {
         title="Danh sách bài tập"
         description="Tất cả bài tập trong hệ thống. Tên khóa học, chương và bài học giúp bạn nhận ra vị trí của từng bài."
       >
+        <div className="mb-3 flex gap-1">
+          {['Tất cả', 'Mini test'].map((label, index) => (
+            <Button
+              key={label}
+              type="button"
+              size="sm"
+              aria-pressed={miniOnly === Boolean(index)}
+              variant={miniOnly === Boolean(index) ? 'primary' : 'outline'}
+              onClick={() => setMiniOnly(Boolean(index))}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="w-full max-w-lg">
             <SearchInput
@@ -956,6 +1001,12 @@ export function AdminExercisesPage() {
               type="button"
               onClick={() => {
                 setExerciseType('FILE_BASED')
+                if (mini) {
+                  setTitle('')
+                  setInstructions('')
+                  setValidation('')
+                }
+                setMini(false)
                 setCreateOpen(true)
               }}
               startIcon={<Plus aria-hidden="true" className="size-4" />}
@@ -967,11 +1018,32 @@ export function AdminExercisesPage() {
               variant="outline"
               onClick={() => {
                 setExerciseType('QUIZ')
+                if (mini) {
+                  setTitle('')
+                  setInstructions('')
+                  setValidation('')
+                }
+                setMini(false)
                 setCreateOpen(true)
               }}
               startIcon={<Plus aria-hidden="true" className="size-4" />}
             >
               Tạo bài tập quiz
+            </Button>
+            <Button
+              type="button"
+              startIcon={<CloudUpload aria-hidden className="size-4" />}
+              onClick={() => {
+                setMini(true)
+                setRows([])
+                setExerciseType('QUIZ')
+                setValidation('')
+                setTitle('')
+                setInstructions('')
+                setCreateOpen(true)
+              }}
+            >
+              Mini test từ Excel
             </Button>
           </div>
         </div>
@@ -1009,8 +1081,12 @@ export function AdminExercisesPage() {
       <BaseDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
-        title="Tạo bài tập mới"
-        description="Chọn khóa học, chương và bài học. Sau khi tạo quiz, trang chi tiết sẽ mở để bạn nhập câu hỏi."
+        title={mini ? 'Tạo Mini test từ Excel' : 'Tạo bài tập mới'}
+        description={
+          mini
+            ? 'Mỗi câu 1 điểm. Học viên xem đáp án sau khi nộp bài.'
+            : 'Chọn khóa học, chương và bài học. Sau khi tạo quiz, trang chi tiết sẽ mở để bạn nhập câu hỏi.'
+        }
         footer={
           <>
             <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
@@ -1019,9 +1095,14 @@ export function AdminExercisesPage() {
             <Button
               type="submit"
               form="admin-create-exercise"
+              disabled={mini && !rows.length}
               loading={isSavingExercise || create.isPending || mediaProgress !== null}
             >
-              {exerciseType === 'QUIZ' ? 'Tạo quiz và mở chi tiết' : 'Tạo bài tập'}
+              {mini
+                ? 'Lưu bản nháp'
+                : exerciseType === 'QUIZ'
+                  ? 'Tạo quiz và mở chi tiết'
+                  : 'Tạo bài tập'}
             </Button>
           </>
         }
@@ -1031,6 +1112,17 @@ export function AdminExercisesPage() {
           className="grid gap-3"
           onSubmit={(event) => void submit(event)}
         >
+          {mini && (
+            <MiniTestImport
+              disabled={isSavingExercise}
+              onChange={(data, name, guide) => {
+                setRows(data)
+                setTitle(name)
+                setInstructions(guide)
+                setValidation('')
+              }}
+            />
+          )}
           {courses.isPending ? (
             <AdminLoading label="Đang tải khóa học" />
           ) : courses.isError ? (
@@ -1097,21 +1189,23 @@ export function AdminExercisesPage() {
           {sectionId && !lessons.isPending && !lessons.isError && !lessons.data?.length && (
             <p className="text-sm leading-6 text-ink-secondary">Chương này chưa có bài học.</p>
           )}
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_14rem]">
+          <div className={mini ? 'grid' : 'grid gap-3 sm:grid-cols-[minmax(0,1fr)_14rem]'}>
             <AdminField label="Tên bài tập" value={title} onChange={setTitle} required />
-            <AdminSelect
-              label="Loại bài tập"
-              value={exerciseType}
-              onChange={(value) => {
-                const nextType = value as typeof exerciseType
-                setExerciseType(nextType)
-                if (nextType === 'QUIZ') setMediaSelections([])
-              }}
-              options={[
-                { value: 'FILE_BASED', label: 'Bài tập PDF' },
-                { value: 'QUIZ', label: 'Trắc nghiệm' },
-              ]}
-            />
+            {!mini && (
+              <AdminSelect
+                label="Loại bài tập"
+                value={exerciseType}
+                onChange={(value) => {
+                  const nextType = value as typeof exerciseType
+                  setExerciseType(nextType)
+                  if (nextType === 'QUIZ') setMediaSelections([])
+                }}
+                options={[
+                  { value: 'FILE_BASED', label: 'Bài tập PDF' },
+                  { value: 'QUIZ', label: 'Trắc nghiệm' },
+                ]}
+              />
+            )}
           </div>
           <AdminTextArea
             label="Hướng dẫn cho học viên"
@@ -1119,9 +1213,13 @@ export function AdminExercisesPage() {
             onChange={setInstructions}
             rows={3}
             required
-            placeholder="Ví dụ: Mở tệp, hoàn thành bài rồi đánh dấu đã làm."
+            placeholder={
+              mini
+                ? 'Chọn một đáp án đúng cho mỗi câu.'
+                : 'Ví dụ: Mở tệp, hoàn thành bài rồi đánh dấu đã làm.'
+            }
           />
-          {exerciseType === 'FILE_BASED' ? (
+          {mini ? null : exerciseType === 'FILE_BASED' ? (
             <AdminExerciseMediaPicker
               value={mediaSelections}
               onChange={setMediaSelections}

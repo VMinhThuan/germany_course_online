@@ -229,7 +229,30 @@ function validateExercise(
   }
 }
 export const createExerciseSchema = z
-  .strictObject(exerciseFields)
+  .strictObject({
+    ...exerciseFields,
+    miniTest: z
+      .array(
+        z.strictObject({
+          questionText: text(4000).min(1),
+          options: z.array(text(1000).min(1)).length(3),
+          answer: z.enum(["A", "B", "C"]),
+        }),
+      )
+      .min(1)
+      .max(100)
+      .optional(),
+  })
+  .refine(
+    (v) =>
+      !v.miniTest ||
+      (v.exerciseType === "QUIZ" && v.instructions.length <= 4000),
+    {
+      path: ["miniTest"],
+      message:
+        "Mini tests require a quiz and instructions up to 4000 characters.",
+    },
+  )
   .superRefine(validateExercise);
 export const exercisePatchSchema = z
   .strictObject({

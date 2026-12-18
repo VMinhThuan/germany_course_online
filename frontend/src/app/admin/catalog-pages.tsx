@@ -618,7 +618,7 @@ export function AdminExerciseEditorPage({
   return (
     <div className="grid gap-5">
       <AdminCard
-        title="Chỉnh sửa bài tập"
+        title={exercise.isMiniTest ? 'Chỉnh sửa Mini test' : 'Chỉnh sửa bài tập'}
         description="Cập nhật tên, hướng dẫn cho học viên và trạng thái bài tập."
       >
         <form className="grid gap-3" onSubmit={(event) => void save(event)}>
@@ -671,7 +671,7 @@ export function AdminExerciseEditorPage({
       {exercise.exerciseType === 'QUIZ' ? (
         <>
           <AdminCard
-            title="Bài học chứa quiz"
+            title={exercise.isMiniTest ? 'Bài học chứa Mini test' : 'Bài học chứa quiz'}
             description="Chọn khóa học, chương và bài học để đặt quiz đúng vị trí trong lộ trình."
           >
             {courses.isPending ? (

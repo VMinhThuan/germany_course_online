@@ -169,6 +169,7 @@ export class QuizService {
           totalQuestions: snapshotQuestions.length,
           gradingSnapshot: {
             title: quiz.title,
+            isMiniTest: Boolean(exercise.isMiniTest),
             showCorrectAnswers: quiz.showCorrectAnswers,
             passScorePercent: quiz.passScorePercent ?? null,
             questions: snapshotQuestions,
@@ -466,6 +467,7 @@ export class QuizService {
           correctCount: 0,
           totalQuestions: questions.length,
           gradingSnapshot: {
+            isMiniTest: Boolean(original.gradingSnapshot.isMiniTest),
             title: quiz.title,
             showCorrectAnswers: quiz.showCorrectAnswers,
             passScorePercent: quiz.passScorePercent ?? null,
@@ -571,6 +573,7 @@ export class QuizService {
     correctCount: number;
     totalQuestions: number;
     gradingSnapshot: {
+      isMiniTest?: boolean;
       showCorrectAnswers: boolean;
       passScorePercent?: number | null;
       questions: Array<{
@@ -602,9 +605,10 @@ export class QuizService {
               row.questionId.equals(question.questionId),
             );
             const hasAnswer = Boolean(answer?.selectedOptionId);
-            const correctOption = hasAnswer
-              ? question.options.find((option) => option.isCorrect)
-              : undefined;
+            const correctOption =
+              hasAnswer || attempt.gradingSnapshot.isMiniTest
+                ? question.options.find((option) => option.isCorrect)
+                : undefined;
             const selectedOption = hasAnswer
               ? question.options.find((option) =>
                   option.optionId.equals(answer!.selectedOptionId!),

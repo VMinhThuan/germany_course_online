@@ -277,28 +277,43 @@ export function LearningLessonPage() {
                   </div>
                 )}
               </section>
-              {lesson.data.exercises.length > 0 && (
+              {lesson.data.exercises.some((e) => e.isMiniTest) && (
+                <section
+                  aria-label="Mini test"
+                  className="grid min-w-0 gap-3 rounded-2xl border border-border-subtle bg-surface-blue p-3 sm:p-5"
+                >
+                  <SectionHeader title="Mini test" />
+                  {lesson.data.exercises
+                    .filter((e) => e.isMiniTest)
+                    .map((exercise) => (
+                      <QuizExerciseCard key={exercise.id} exercise={exercise} />
+                    ))}
+                </section>
+              )}
+              {lesson.data.exercises.some((e) => !e.isMiniTest) && (
                 <section
                   aria-label="Bài tập của bài học"
                   className="grid gap-3 rounded-2xl border border-brand-pink bg-brand-pink/20 p-3 sm:p-5"
                 >
                   <SectionHeader title="Bài tập" />
                   <div className="grid min-w-0 gap-3">
-                    {lesson.data.exercises.map((exercise) =>
-                      exercise.exerciseType === 'FILE_BASED' ? (
-                        <FileExercisePanel
-                          key={exercise.id}
-                          exercise={exercise}
-                          showSolutions={false}
-                          onComplete={async () => {
-                            await completeExercise.mutateAsync(exercise.id)
-                            notifications.success('Bài tập đã hoàn thành')
-                          }}
-                        />
-                      ) : (
-                        <QuizExerciseCard key={exercise.id} exercise={exercise} />
-                      ),
-                    )}
+                    {lesson.data.exercises
+                      .filter((e) => !e.isMiniTest)
+                      .map((exercise) =>
+                        exercise.exerciseType === 'FILE_BASED' ? (
+                          <FileExercisePanel
+                            key={exercise.id}
+                            exercise={exercise}
+                            showSolutions={false}
+                            onComplete={async () => {
+                              await completeExercise.mutateAsync(exercise.id)
+                              notifications.success('Bài tập đã hoàn thành')
+                            }}
+                          />
+                        ) : (
+                          <QuizExerciseCard key={exercise.id} exercise={exercise} />
+                        ),
+                      )}
                   </div>
                 </section>
               )}
@@ -535,7 +550,8 @@ export function LearningExercisePage() {
           <Card className="grid gap-4 p-5 sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm font-semibold text-action-primary">
-                Bài tập quiz · {exercise.data.isRequired ? 'Bắt buộc' : 'Tùy chọn'}
+                {exercise.data.isMiniTest ? 'Mini test' : 'Bài tập quiz'} ·{' '}
+                {exercise.data.isRequired ? 'Bắt buộc' : 'Tùy chọn'}
               </p>
               <ExerciseStatusBadge status={exercise.data.status} />
             </div>

@@ -1,6 +1,5 @@
 import {
   ArrowRight,
-  Check,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -87,7 +86,7 @@ export function QuizExerciseCard({ exercise }: { exercise: ExerciseViewModel & {
       </span>
       <span className="grid min-w-0 gap-1">
         <span className="text-xs font-bold uppercase tracking-wide text-action-primary">
-          Bài kiểm tra
+          {exercise.isMiniTest ? 'Mini test' : 'Bài kiểm tra'}
           {exercise.quiz ? ` · ${exercise.quiz.questionCount} câu` : ''}
         </span>
         <span className="truncate font-semibold text-ink-primary">{title}</span>
@@ -108,11 +107,13 @@ export function QuizExerciseCard({ exercise }: { exercise: ExerciseViewModel & {
 
 export function QuizOption({
   option,
+  letter,
   name,
   checked,
   disabled,
   onSelect,
 }: {
+  letter?: string
   option: QuizOptionViewModel
   name: string
   checked: boolean
@@ -132,7 +133,14 @@ export function QuizOption({
         disabled={disabled}
         onChange={() => onSelect(option.id)}
       />
-      <span className="text-sm leading-6 text-ink-primary">{option.label}</span>
+      {letter && (
+        <strong aria-hidden className="text-action-primary">
+          {letter}.
+        </strong>
+      )}
+      <span className="min-w-0 text-sm leading-6 text-ink-primary [overflow-wrap:anywhere]">
+        {option.label}
+      </span>
     </label>
   )
 }
@@ -153,9 +161,10 @@ export function QuizQuestion({
       <legend className="mb-2 text-lg font-semibold leading-7 text-ink-primary">
         {question.prompt}
       </legend>
-      {question.options.map((option) => (
+      {question.options.map((option, index) => (
         <QuizOption
           key={option.id}
+          letter={String.fromCharCode(65 + index)}
           option={option}
           name={`question-${question.id}`}
           checked={selectedOptionId === option.id}
@@ -181,7 +190,7 @@ export function QuizQuestionNavigator({
   return (
     <nav
       aria-label="Câu hỏi trong bài kiểm tra"
-      className="grid grid-cols-5 gap-2 sm:grid-cols-8 lg:grid-cols-4"
+      className="grid max-h-64 grid-cols-5 gap-2 overflow-auto p-1 sm:grid-cols-8 lg:grid-cols-4"
     >
       {questions.map((question, index) => (
         <Button
@@ -192,7 +201,10 @@ export function QuizQuestionNavigator({
           aria-label={`Câu ${index + 1}${selectedAnswers[question.id] ? ', đã chọn đáp án' : ', chưa trả lời'}`}
           onClick={() => onNavigate(question.id)}
         >
-          {selectedAnswers[question.id] ? <Check aria-hidden="true" /> : index + 1}
+          {index + 1}
+          {selectedAnswers[question.id] && (
+            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />
+          )}
         </Button>
       ))}
     </nav>
@@ -279,7 +291,7 @@ export function QuizRunner({
     title: unansweredCount > 0 ? `Còn ${unansweredCount} câu chưa trả lời` : 'Nộp bài kiểm tra?',
     description:
       unansweredCount > 0
-        ? 'Bạn vẫn có thể nộp bài ngay. Câu chưa chọn đáp án sẽ không có phần xem kết quả.'
+        ? 'Bạn vẫn có thể nộp bài ngay. Câu chưa trả lời sẽ được tính 0 điểm.'
         : 'Sau khi nộp, lượt làm này sẽ kết thúc và kết quả được lưu.',
     confirmLabel: 'Vẫn nộp bài',
     cancelLabel: 'Quay lại làm tiếp',
@@ -423,7 +435,7 @@ export function QuizReview({ result }: { result: QuizResultViewModel }) {
       {result.review.map((item, index) => (
         <li
           key={item.questionId}
-          className="rounded-xl border border-brand-pink/40 bg-brand-pink/10 p-4"
+          className={`min-w-0 rounded-xl border p-4 [overflow-wrap:anywhere] ${item.isCorrect ? 'border-emerald-200 bg-emerald-50' : 'border-brand-pink/40 bg-brand-pink/10'}`}
         >
           <p className="font-semibold">
             Câu {index + 1}. {item.prompt}
@@ -435,9 +447,12 @@ export function QuizReview({ result }: { result: QuizResultViewModel }) {
               >
                 {item.isCorrect ? 'Bạn đã trả lời đúng.' : 'Bạn chưa trả lời đúng câu này.'}
               </p>
-              {(item.correctOption || item.correctOptionId) && (
+              {item.selectedOption && (
+                <p className="mt-2 text-sm">Bạn chọn: {item.selectedOption}</p>
+              )}
+              {item.correctOption && (
                 <p className="mt-2 text-sm text-success-foreground">
-                  Đáp án đúng: {item.correctOption ?? item.correctOptionId}
+                  Đáp án đúng: {item.correctOption}
                 </p>
               )}
               {item.explanation && (
@@ -446,7 +461,16 @@ export function QuizReview({ result }: { result: QuizResultViewModel }) {
             </>
           ) : (
             <p className="mt-2 text-sm text-ink-secondary">
-              Bạn chưa chọn đáp án. Hãy chọn đáp án để xem kết quả.
+              {item.correctOption ? (
+                <>
+                  Bạn bỏ qua câu này.
+                  <span className="mt-2 block text-success-foreground">
+                    Đáp án đúng: {item.correctOption}
+                  </span>
+                </>
+              ) : (
+                'Bạn chưa chọn đáp án. Hãy chọn đáp án để xem kết quả.'
+              )}
             </p>
           )}
         </li>

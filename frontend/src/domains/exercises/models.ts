@@ -24,6 +24,7 @@ export interface ExerciseViewModel {
   title: string
   description?: string
   instructions: string
+  isMiniTest?: boolean
   exerciseType: ExerciseType
   completionMode: CompletionMode
   isRequired: boolean

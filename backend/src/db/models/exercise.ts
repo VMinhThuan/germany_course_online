@@ -17,6 +17,7 @@ const exerciseSchema = new Schema(
     title: { type: String, required: true, trim: true, maxlength: 180 },
     description: { type: String, default: null, maxlength: 2000 },
     instructions: { type: String, required: true, maxlength: 20_000 },
+    isMiniTest: { type: Boolean, default: false },
     exerciseType: {
       type: String,
       enum: ["FILE_BASED", "QUIZ"],

@@ -16,6 +16,7 @@ export interface QuizWorkbookImportError {
 }
 
 export interface QuizWorkbookImportPreview {
+  instructions: string
   sheetName: string
   questions: ImportedQuizQuestion[]
   errors: QuizWorkbookImportError[]
@@ -129,6 +130,13 @@ export async function parseQuizWorkbook(file: File): Promise<QuizWorkbookImportP
           (['Đáp án A', 'Đáp án B', 'Đáp án C'] as const)[index]!,
           'Lựa chọn không được để trống.',
         )
+    if (questionText.length > 4000) report('Câu hỏi', 'Tối đa 4.000 ký tự.')
+    options.forEach((option, index) => {
+      const header = (['Đáp án A', 'Đáp án B', 'Đáp án C'] as const)[index]!
+      if (option.length > 1000) report(header, 'Tối đa 1.000 ký tự.')
+      if (option && options.indexOf(option) !== index)
+        report(header, 'Lựa chọn bị trùng trong cùng câu.')
+    })
     const answer = values['Đáp án đúng'].text.toUpperCase()
     if (!['A', 'B', 'C'].includes(answer) && !values['Đáp án đúng'].formula)
       report('Đáp án đúng', 'Đáp án đúng phải là A, B hoặc C.')
@@ -158,5 +166,9 @@ export async function parseQuizWorkbook(file: File): Promise<QuizWorkbookImportP
       message: 'Không có dòng câu hỏi nào trong sheet.',
     })
 
-  return { sheetName: worksheet.name, questions, errors, sourceRows }
+  const instructions =
+    headerRow > 1
+      ? getCellText(worksheet.getRow(headerRow - 1).getCell(1)).text.replace(/^Đề bài\s*:\s*/iu, '')
+      : ''
+  return { instructions, sheetName: worksheet.name, questions, errors, sourceRows }
 }

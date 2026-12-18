@@ -784,6 +784,7 @@ export class LearningService {
       title: string;
       description?: string | null;
       instructions: string;
+      isMiniTest?: boolean;
       exerciseType: "FILE_BASED" | "QUIZ";
       completionMode: "MANUAL" | "QUIZ_SUBMISSION";
       isRequired: boolean;
@@ -807,6 +808,7 @@ export class LearningService {
       title: exercise.title,
       description: exercise.description ?? null,
       instructions: exercise.instructions,
+      ...(exercise.isMiniTest ? { isMiniTest: true } : {}),
       exerciseType: exercise.exerciseType,
       completionMode: exercise.completionMode,
       isRequired: exercise.isRequired,
